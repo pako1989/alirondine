@@ -19137,6 +19137,7 @@
       buttons([...spKnown().map((id) => ({ label: `${SQ_NAME[id]} ${spHearts(r.rel[id] || 0)}`, sub: r.buff ? "Sei già carico" : "Due parole prima del fischio", disabled: !!r.buff, fn: () => { M.spDone = true; spTalk(id, () => prematch(go)); } })), { label: "◂ Torna al modulo", fn: () => prematch(go) }], true);
     } }];
   }
+  MN_STORIA.push(() => ({ label: "Stagione alternativa · Cronache del Vento", sub: "JRPG HD-2D: la Valle di Rondine, il Sigillo, 36 Stelle. Salvataggio a parte.", cls: "hot", fn: () => { try { location.href = "cronache/index.html"; } catch {} } }));
   MN_STORIA.push(() => ({ label: "Spogliatoio", sub: (() => { const r = spRec(); return r.last && r.last.pend ? "Qualcuno vuole parlare della partita" : `Morale ${r.mor} · due parole con i compagni`; })(), fn: () => spMenu(menuStoria) }));
   GU_TIPS.push(() => { const r = spRec(); return r.last && r.last.pend ? { t: "Dopo l'ultima partita, in spogliatoio c'è qualcuno che ha qualcosa da dire. Le cose dette a caldo pesano il doppio.", b: { label: "Spogliatoio", fn: () => spMenu(title) } } : null; });
   TRX.push(() => [{ name: "Squadra unita", kind: "cup", c: "#57d68d", got: SQ_IDS.filter((id) => (spRec().rel[id] || 0) >= 3).length >= 3, hint: "Raggiungi il legame massimo con tre compagni in spogliatoio" }]);
