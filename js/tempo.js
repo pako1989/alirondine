@@ -15,7 +15,8 @@
   const TS = 16;
   const EPOCHE = { 2038: "", 1978: "1978", 1938: "1938" };
   const E = window.__sagaCore.create({
-    id: "tempo", key: "ali-di-rondine.tempo", title: "Rondine 1938-2038", icon: "⏳", bg: "rt_titolo", chapters: 3,
+    id: "tempo", key: "ali-di-rondine.tempo", hd2d: true, // grafica HD-2D (Impostazioni › Grafica saghe)
+    title: "Rondine 1938-2038", icon: "⏳", bg: "rt_titolo", chapters: 3,
     menuSub: "Viaggia fra tre epoche dello stadio: ciò che fai nel passato cambia il campo nel futuro",
     theme: { accent: "#ffb347", ink: "#f6efe0", paper: "rgba(22,18,34,.9)", font: "Georgia, serif", chipBg: "#241c34ee", chipBorder: "#ffb347" },
     stats: { vera: [-9, 9, 0, "Comprensione di Vera"], club: [0, 99, 0, "Calore del Club"] },

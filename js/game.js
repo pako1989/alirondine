@@ -5941,6 +5941,7 @@
       { label: `Tema visivo: ${(window.THEMES && window.THEMES.find(t => (localStorage.getItem("ali-di-rondine.theme") || "classic") === t.id) || { name: "Classico Rondine" }).name} ▸`, sub: "Classico · Gazzetta Vintage · Neon Costa · Arcade Retrò", fn: () => { if (window.cycleTheme) window.cycleTheme(); again(); } },
       { label: `Stile dei volti: ${{ classic: "Classico", flat: "Flat design" }[SET.faces] || "Classico"} ▸`, sub: ({ flat: "Flat design: forme geometriche a colori pieni, niente contorni, pulito come un'app"}[SET.faces] || "I ritratti originali") + " · tocca per cambiare (2 stili)", fn: () => { SET.faces = SET.faces === "flat" ? "classic" : "flat"; try { Object.keys(PORT_IMG).forEach((k) => delete PORT_IMG[k]); } catch {} save(); again(); } },
       { label: `Grafica 3D: ${SET.cel3d ? "Cel shading" : "Normale"} ▸`, sub: SET.cel3d ? "Cel shading: contorni neri e ombre a bande stile anime in tutte le modalità 3D (Calcio a 11 3D, Gabbia, Stadio, Città, Panda, Giocattoli). Se il telefono rallenta, i contorni si spengono da soli · tocca per tornare normale" : "Normale · tocca per il Cel shading: contorni neri e ombre a bande stile anime in tutte le modalità 3D", fn: () => { SET.cel3d = !SET.cel3d; save(); try { window.__toon3d && window.__toon3d.forceCheck(); } catch {} if (SET.cel3d && typeof showFeatureCutIn === "function") showFeatureCutIn("CEL SHADING 3D", "Contorni neri e ombre a bande in tutte le modalità 3D", "🎨"); again(); } },
+      { label: `Grafica saghe: ${SET.hd2d ? "HD-2D" : "Classica"} ▸`, sub: SET.hd2d ? (window.__hd2dSaga && window.__hd2dSaga.failed ? "HD-2D non disponibile su questo dispositivo (manca WebGL): si vede la Classica" : "HD-2D: la saga diventa un plastico 3D con case in rilievo, ombre, luci dei lampioni e sfocatura ai bordi. Per ora in «Rondine 1938-2038» · tocca per tornare alla Classica") : "Classica: le mappe pixel di sempre · tocca per la HD-2D (per ora in «Rondine 1938-2038»)", fn: () => { SET.hd2d = !SET.hd2d; save(); if (SET.hd2d && typeof showFeatureCutIn === "function") showFeatureCutIn("GRAFICA HD-2D", "Rondine 1938-2038 diventa un plastico 3D: rilievo, ombre, luci", "🏙️"); again(); } },
       { label: `Personaggi nelle scene: ${SET.pfit === "intero" ? "Interi" : "Grandi"} ▸`, sub: SET.pfit === "intero" ? "Più piccoli, con busto e spalle in vista · tocca per tornare grandi" : "Grandi, con il busto tagliato in basso · tocca per vederli interi", fn: () => { SET.pfit = SET.pfit === "intero" ? "grande" : "intero"; save(); again(); } },
       { label: `Omini: ${SET.omini === "pixel" ? "Pixel (Ninja Adventure)" : "Classici"} ▸`, sub: SET.omini === "pixel" ? "Personaggi in pixel art che camminano nelle 4 direzioni (pacchetto libero CC0 di Pixel-Boy). Accessori e acconciature si vedono nei ritratti" : "Gli omini disegnati del gioco, con accessori e acconciature · tocca per i personaggi in pixel art", fn: () => { SET.omini = SET.omini === "pixel" ? "classici" : "pixel"; if (SET.omini === "pixel") OMINI.load(); save(); again(); } },
       ...(SET.omini === "pixel" ? [{ label: `Il tuo omino: ${OMINI.names[SET.ominoHero] || "Ragazzo"} ▸`, sub: "Il personaggio pixel del tuo Campione · tocca per cambiarlo", fn: () => { SET.ominoHero = (SET.ominoHero + 1) % OMINI.names.length; save(); again(); } }] : []),
@@ -9527,6 +9528,31 @@
       px(x - 6, y, 5, 1, "#f2f2f2"); px(x + 1, y, 5, 1, "#f2f2f2"); px(x - 6, y - w, 2, w, "#f2f2f2"); px(x + 4, y - w, 2, w, "#f2f2f2"); px(x - 1, y, 2, 2, "#e8e8e8");
     }
   }
+  // GRAFICA HD-2D delle saghe (js/hd2d-saga.js): la zona diventa un plastico 3D sotto la tela 2D, che resta trasparente per HUD e atmosfera
+  function trHD(cx, cy, r, moving) {
+    const HDS = window.__hd2dSaga, z = TW.z, got = r.got[TW.id] || [];
+    let info; try { info = z.hdInfo(); } catch (e) { return false; }
+    info.solid = TR_SOLID + (info.solid || "");
+    const list = trNpcs().map((n) => ({ ...n, npc: true })); list.push({ id: "_me", x: TW.x, y: TW.y });
+    const sprites = list.map((n) => ({ key: n.npc ? "n:" + n.id : "_me", x: n.x, y: n.y, draw: (c, ox, oy) => { const main = g; g = c; try {
+      if (n.npc) { const cc = CAST[n.id] || {}, face = TW.target && TW.target.id === n.id ? (TW.x < n.x - 4 ? "left" : TW.x > n.x + 4 ? "right" : "down") : n.face || gxIdleFace(n); chibi(ox, oy + (n.walk ? 0 : gxIdleY(n)), { ...cc, shirt: cc.shirt || "#555" }, face, n.walk || 0); }
+      else { const me = z.me ? z.me() : { ...CAST.leo, shirt: "#ff4d5a", num: "10" }, fx = z.heroFx ? z.heroFx() : null, s = Math.min(1.2, (fx && fx.s) || 1); c.save(); c.translate(ox, oy); if (s !== 1) c.scale(s, s); chibi(0, 0, me, TW.dir, moving ? TW.walk : 0); c.restore(); }
+    } finally { g = main; } } }));
+    let ok = false;
+    try {
+      ok = HDS.frame({ id: TW.id, w: z.w, h: z.h, map: TW.map, hx: TW.x, hy: TW.y, info, sprites,
+        paint: (gc, pc, x0, y0, x1, y1, Wd) => z.hdPaint(gc, pc, x0, y0, x1, y1, Wd, () => (z.items || []).forEach(([tx, ty], i) => { if (!got.includes(i) && z.drawItem) z.drawItem(tx * TS + 8, ty * TS + 9 + Math.sin(frame / 12 + i) * 1.2, i); })) });
+    } catch (e) { console.warn("HD-2D:", e); ok = false; }
+    if (!ok) return false;
+    g.clearRect(0, 0, W, H);
+    list.forEach((n) => { // «!» sopra chi ha qualcosa da dire, nel punto giusto dello schermo 3D
+      if (!n.npc) return; const cmo = typeof window.trCameoHook === "function" && window.trCameoHook(n.id), nw = trNews(n.id); if (!nw && !cmo) return;
+      const [sx, sy] = HDS.proj(n.x, n.y, 40); if (sx < -10 || sx > W + 10 || sy < -10 || sy > H + 10) return;
+      if (nw) { px(sx - 4, sy - 11, 9, 11, cmo ? "#c58cff" : "#ffd23f"); g.fillStyle = cmo ? "#2a0a40" : "#2a1a00"; g.font = "bold 9px sans-serif"; g.textAlign = "center"; g.fillText("!", sx + 0.5, sy - 2); g.textAlign = "left"; }
+      else { g.fillStyle = "#c58cff"; g.font = "bold 9px sans-serif"; g.textAlign = "center"; g.fillText("✦", sx + 0.5, sy - 2); g.textAlign = "left"; }
+    });
+    return true;
+  }
   function drawTrasf() {
     const z = TW.z, r = trRec();
     const now = performance.now(), dt = Math.min(0.05, (now - (TW.t || now)) / 1000); TW.t = now;
@@ -9542,6 +9568,10 @@
     }
     if (z.tick) { try { const rr = z.tick(TW.x, TW.y, dt, !!(dx || dy)); if (rr && rr.length === 2) { TW.x = rr[0]; TW.y = rr[1]; } } catch {} } // zone delle saghe: logica per fotogramma (es. furtività)
     const cx = clamp(Math.round(TW.x - W / 2), 0, Math.max(0, z.w * TS - W)), cy = clamp(Math.round(TW.y - H / 2), 0, Math.max(0, z.h * TS - H));
+    const got = r.got[TW.id] || [];
+    const HDS = window.__hd2dSaga; let hdOn = !!(SET.hd2d && HDS && z.hd2d && z.hdPaint && HDS.ready()); // grafica HD-2D (Impostazioni), solo nelle saghe che la prevedono
+    if (hdOn && !trHD(cx, cy, r, !!(dx || dy))) hdOn = false;
+    if (!hdOn) {
     const t0x = Math.floor(cx / TS), t0y = Math.floor(cy / TS);
     for (let ty = t0y; ty <= t0y + Math.ceil(H / TS); ty++) for (let tx = t0x; tx <= t0x + Math.ceil(W / TS); tx++) { const row = TW.map[ty]; if (row && row[tx]) trDrawTile(row[tx], tx * TS - cx, ty * TS - cy, tx, ty); }
     if (TW.id !== "caruggi") { const pz = z.pitch || (TW.id === "puntanera" ? [8, 6, 12, 6] : [14, 8, 9, 5]); g.strokeStyle = "#ffffffaa"; g.lineWidth = 1; g.strokeRect(pz[0] * TS - cx + 0.5, pz[1] * TS - cy + 0.5, pz[2] * TS - 1, pz[3] * TS - 1); g.beginPath(); g.moveTo((pz[0] + pz[2] / 2) * TS - cx + 0.5, pz[1] * TS - cy); g.lineTo((pz[0] + pz[2] / 2) * TS - cx + 0.5, (pz[1] + pz[3]) * TS - cy); g.stroke(); }
@@ -9562,7 +9592,6 @@
       if (b.label) { g.font = "bold 8px sans-serif"; g.textAlign = "center"; g.fillStyle = "#0008"; g.fillText(b.label, x + w / 2 + 1, y + 11); g.fillStyle = "#fff"; g.fillText(b.label, x + w / 2, y + 10); g.textAlign = "left"; }
     });
     // oggetti da raccogliere
-    const got = r.got[TW.id] || [];
     (z.items || []).forEach(([tx, ty], i) => {
       if (got.includes(i)) return;
       const x = tx * TS - cx + 8, y = ty * TS - cy + 9 + Math.sin(frame / 12 + i) * 1.2;
@@ -9598,7 +9627,10 @@
         }
       }
     });
+    }
+    if (HDS) HDS.on = hdOn;
     trTop(cx, cy); if (z.top) z.top(cx, cy);
+    if (HDS) HDS.on = false;
     // HUD
     g.font = "bold 9px sans-serif";
     const it = `${z.item[1]} ${got.length}/${z.items.length}`, iw = g.measureText(it).width + 22;

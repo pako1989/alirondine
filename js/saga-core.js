@@ -259,7 +259,7 @@
     const P = (x, y, w, h, c) => { GP.fillStyle = c; GP.fillRect(x, y, w, h); };
     function glow(g, x, y, r, rgb, a) { const gr = g.createRadialGradient(x, y, 1, x, y, r); gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
     const light = (x, y, r, rgb, a) => { if (ZX.lights.length < 60) ZX.lights.push([x, y, r, rgb, a]); };
-    const shadow = (sx, sy, w) => { GP.fillStyle = "rgba(0,0,0,.25)"; GP.beginPath(); GP.ellipse(sx + 9, sy + 14, w || 7, 2.6, 0, 0, 7); GP.fill(); };
+    const shadow = (sx, sy, w) => { if (ZX.noGround) return; GP.fillStyle = "rgba(0,0,0,.25)"; GP.beginPath(); GP.ellipse(sx + 9, sy + 14, w || 7, 2.6, 0, 0, 7); GP.fill(); };
     const later = (fn) => { if (ZX.decor.length < 80) ZX.decor.push(fn); }; // disegna sopra le tessere (per oggetti alti: statue, mulini, alberi grandi)
 
     function floorPaint(f, sx, sy, tx, ty) {
@@ -296,7 +296,7 @@
       if (ch === ">") { GP.moveTo(sx + 4 + b, sy + 4); GP.lineTo(sx + 12 + b, sy + 8); GP.lineTo(sx + 4 + b, sy + 12); } else if (ch === "<") { GP.moveTo(sx + 12 - b, sy + 4); GP.lineTo(sx + 4 - b, sy + 8); GP.lineTo(sx + 12 - b, sy + 12); } else if (ch === "v") { GP.moveTo(sx + 4, sy + 4 + b); GP.lineTo(sx + 8, sy + 12 + b); GP.lineTo(sx + 12, sy + 4 + b); } else { GP.moveTo(sx + 4, sy + 12 - b); GP.lineTo(sx + 8, sy + 4 - b); GP.lineTo(sx + 12, sy + 12 - b); }
       GP.closePath(); GP.fill(); GP.stroke();
     }
-    const ground = (sx, sy, tx, ty) => floorPaint(undAt(tx, ty), sx, sy, tx, ty);
+    const ground = (sx, sy, tx, ty) => { ZX.gHit = 1; if (ZX.noGround) return; floorPaint(undAt(tx, ty), sx, sy, tx, ty); }; // ZX.noGround: grafica HD-2D, la sagoma senza il pavimento sotto
     const PAINT0 = {
       a(sx, sy, tx, ty) { const R = ZX.rg; P(sx, sy, 16, 16, R.wall[(tx + ty) % 2]); P(sx, sy + 7, 16, 1, "rgba(0,0,0,.25)"); P(sx + ((ty % 2) * 8), sy, 1, 7, "rgba(0,0,0,.2)"); P(sx + (((ty + 1) % 2) * 8), sy + 8, 1, 8, "rgba(0,0,0,.2)"); if (at(tx, ty - 1) !== "a") P(sx, sy, 16, 2, "rgba(255,255,255,.14)"); if (at(tx, ty + 1) !== "a") P(sx, sy + 13, 16, 3, "rgba(0,0,0,.3)"); },
       t(sx, sy, tx, ty, fr) { ground(sx, sy, tx, ty); shadow(sx, sy, 8); P(sx + 6, sy + 6, 4, 9, "#5a3e24"); const sw = Math.sin(fr / 60 + tx * 0.7) * 0.8 + (ZX.wind || 0) * 0.6, c = ZX.rg.tree || ["#2f5a2a", "#3e7032", "#5a9a44"]; GP.fillStyle = c[0]; GP.beginPath(); GP.arc(sx + 8 + sw, sy - 1, 8, 0, 7); GP.fill(); GP.fillStyle = c[1]; GP.beginPath(); GP.arc(sx + 7 + sw, sy - 3, 6.5, 0, 7); GP.fill(); GP.fillStyle = c[2]; GP.beginPath(); GP.arc(sx + 5 + sw, sy - 5, 3, 0, 7); GP.fill(); },
@@ -332,6 +332,18 @@
       const fn = PAINT[ch]; if (fn) { fn(sx, sy, tx, ty, frNow()); return true; }
       floorPaint(",", sx, sy, tx, ty); return true;
     }
+    // HD-2D: la tessera ha il pavimento sotto (allora è una sagoma: albero, lampione, panchina) o è piena (muro, casa)?
+    const HGC = {}; let HGCV = null;
+    function hdHasGround(ch, x, y) {
+      if (ch in HGC) return HGC[ch];
+      HGCV = HGCV || document.createElement("canvas"); HGCV.width = 16; HGCV.height = 32;
+      const old = GP, nl = ZX.lights.length, nd = ZX.decor.length; GP = HGCV.getContext("2d"); ZX.gHit = 0; ZX.noGround = true;
+      try { drawTile(ch, 0, 16, x, y); } catch (e) {} finally { GP = old; ZX.noGround = false; ZX.lights.length = nl; ZX.decor.length = nd; }
+      return (HGC[ch] = !!ZX.gHit);
+    }
+    const HIDS = new WeakMap(); let hidN = 0;
+    const hdHouse = (x, y) => { const m = ZX.meta && ZX.meta[y] && ZX.meta[y][x]; if (!m || !m.o) return 0; if (!HIDS.has(m.o)) HIDS.set(m.o, ++hidN); return HIDS.get(m.o); };
+    const hdFacade = (x, y) => { const m = ZX.meta && ZX.meta[y] && ZX.meta[y][x]; return m && m.o && m.o.h ? Math.max(1, m.o.h - (m.o.rr || 1)) : 1; };
     function makeLayers(w, h, base) {
       const m = ZX.map, u = Array.from({ length: h }, () => Array(w).fill(base || ",")), meta = Array.from({ length: h }, () => Array(w).fill(null));
       ZX.under = u; ZX.meta = meta;
@@ -364,17 +376,18 @@
     // ora del giorno della zona: cambia il colore della luce e accende le lanterne di sera
     function timeNow() { const sp = ZX.era && ZX.era.time ? ZX.era : ZX.spec; if (!sp || !sp.time) return "giorno"; const zr = ZONES[ZX.id]; return typeof sp.time === "function" ? safe(() => sp.time(zr ? stepOf(zr.ch) : 0, K), "giorno") : sp.time; }
     const TIME_FX = { alba: ["255,170,190", 0.16, "rgba(40,20,60,.10)"], tramonto: ["255,140,60", 0.2, "rgba(60,20,40,.14)"], notte: ["70,90,170", 0.0, "rgba(8,12,40,.48)"] };
+    const HDON = () => !!(window.__hd2dSaga && window.__hd2dSaga.on); // la grafica HD-2D fa da sé luce, filtri d'epoca e sfocatura
     function mood(g, fr) {
-      const R = ZX.rg, tod = timeNow(), tf = TIME_FX[tod];
-      if (tf) { if (tf[1]) { g.save(); g.globalCompositeOperation = "soft-light"; g.fillStyle = `rgba(${tf[0]},${tf[1] * 2.5})`; g.fillRect(0, 0, 320, 200); g.restore(); } g.fillStyle = tf[2]; g.fillRect(0, 0, 320, 200); }
+      const R = ZX.rg, tod = timeNow(), tf = TIME_FX[tod], hd = HDON();
+      if (tf && !hd) { if (tf[1]) { g.save(); g.globalCompositeOperation = "soft-light"; g.fillStyle = `rgba(${tf[0]},${tf[1] * 2.5})`; g.fillRect(0, 0, 320, 200); g.restore(); } g.fillStyle = tf[2]; g.fillRect(0, 0, 320, 200); }
       const lk = tod === "notte" ? 1.5 : tod === "tramonto" ? 1.1 : 0.8;
       g.save(); g.globalCompositeOperation = "lighter"; ZX.lights.forEach(([x, y, r, rgb, a]) => glow(g, x, y, r * (tod === "notte" ? 1.3 : 1), rgb, Math.min(1, a * lk))); g.restore(); ZX.lights.length = 0;
       if (tod === "notte" && !ZX.spec?.interior) for (let i = 0; i < 18; i++) { const tw = Math.sin(fr / 20 + i * 1.7) > 0.3; if (tw) { g.fillStyle = "rgba(255,255,230,.8)"; g.fillRect((i * 97) % 320, (i * 53) % 40, 1, 1); } }
       [].concat(R.fx || []).forEach((k) => k && particles(g, fr, k));
       if (cfg.mood) safe(() => cfg.mood(g, fr, K));
-      if (ZX.era && ZX.era.filter) safe(() => filter(g, ZX.era.filter));
-      if (R.tintA) { g.save(); g.globalCompositeOperation = "soft-light"; g.fillStyle = `rgba(${R.tint},${R.tintA * 2.2})`; g.fillRect(0, 0, 320, 200); g.restore(); }
-      if (cfg.depthBlur !== false) safe(() => { // bordi sfocati (profondità, come nelle saghe HD-2D)
+      if (ZX.era && ZX.era.filter && !hd) safe(() => filter(g, ZX.era.filter));
+      if (R.tintA && !hd) { g.save(); g.globalCompositeOperation = "soft-light"; g.fillStyle = `rgba(${R.tint},${R.tintA * 2.2})`; g.fillRect(0, 0, 320, 200); g.restore(); }
+      if (cfg.depthBlur !== false && !hd) safe(() => { // bordi sfocati (profondità, come nelle saghe HD-2D)
         const cv = g.canvas, cw = cv.width, chh = cv.height, s = chh / 200;
         if (!BLUR || BLUR.width !== cw || BLUR.height !== chh) { BLUR = document.createElement("canvas"); BLUR.width = cw; BLUR.height = chh; BLUR.g = BLUR.getContext("2d"); }
         const b = BLUR.g; b.clearRect(0, 0, cw, chh); b.filter = `blur(${1.2 * s}px)`; b.drawImage(cv, 0, 0); b.filter = "none";
@@ -633,7 +646,7 @@
     // quello in basso si sfocano piano, il centro resta nitido; sopra, una luce calda morbida. Si spegne con spec.diorama = false.
     let DIO = null;
     function diorama(g, spec) {
-      const on = spec.diorama != null ? spec.diorama : cfg.diorama; if (!on) return;
+      const on = spec.diorama != null ? spec.diorama : cfg.diorama; if (!on || HDON()) return;
       const c = g.canvas, w = c.width, h = c.height; if (!w || !h) return;
       DIO = DIO || document.createElement("canvas"); if (DIO.width !== w || DIO.height !== h) { DIO.width = w; DIO.height = h; }
       const a = DIO.getContext("2d"); a.setTransform(1, 0, 0, 1, 0, 0); a.globalCompositeOperation = "source-over"; a.clearRect(0, 0, w, h);
@@ -726,10 +739,11 @@
       const b = BUIO_CV.getContext("2d"); b.globalCompositeOperation = "source-over"; b.clearRect(0, 0, W, H); b.fillStyle = `rgba(4,6,18,${Math.min(0.97, a)})`; b.fillRect(0, 0, W, H);
       b.globalCompositeOperation = "destination-out";
       const hole = (x, y, r, k) => { const gr = b.createRadialGradient(x, y, r * 0.25, x, y, r); gr.addColorStop(0, `rgba(0,0,0,${k})`); gr.addColorStop(1, "rgba(0,0,0,0)"); b.fillStyle = gr; b.fillRect(x - r, y - r, r * 2, r * 2); };
-      const p = api.trPos && api.trPos(), fl = 1 + Math.sin(frNow() / 7) * 0.03; if (p) hole(p[0] - cx, p[1] - cy - 8, (spec.heroLight || 3) * TS * fl, 1);
-      const L = spec.luci ? arr(safe(() => spec.luci(K), [])) : []; L.forEach(([tx, ty, r]) => hole(tx * TS + 8 - cx, ty * TS + 8 - cy, (r || 3) * TS * (1 + Math.sin(frNow() / 9 + tx) * 0.04), 1));
+      const SP = (x, y) => (HDON() ? window.__hd2dSaga.proj(x, y, 8) : [x - cx, y - cy - 8]); // in HD-2D lo schermo segue la camera 3D
+      const p = api.trPos && api.trPos(), fl = 1 + Math.sin(frNow() / 7) * 0.03, pp = p && SP(p[0], p[1]); if (p) hole(pp[0], pp[1], (spec.heroLight || 3) * TS * fl, 1);
+      const L = spec.luci ? arr(safe(() => spec.luci(K), [])) : []; L.forEach(([tx, ty, r]) => { const q = SP(tx * TS + 8, ty * TS + 16); hole(q[0], q[1], (r || 3) * TS * (1 + Math.sin(frNow() / 9 + tx) * 0.04), 1); });
       g.drawImage(BUIO_CV, 0, 0);
-      g.save(); g.globalCompositeOperation = "lighter"; L.forEach(([tx, ty, r, rgb]) => glow(g, tx * TS + 8 - cx, ty * TS + 8 - cy, (r || 3) * TS * 0.8, rgb || "255,200,120", 0.16)); if (p) glow(g, p[0] - cx, p[1] - cy - 8, (spec.heroLight || 3) * TS * 0.6, "255,220,160", 0.1); g.restore();
+      g.save(); g.globalCompositeOperation = "lighter"; L.forEach(([tx, ty, r, rgb]) => { const q = SP(tx * TS + 8, ty * TS + 16); glow(g, q[0], q[1], (r || 3) * TS * 0.8, rgb || "255,200,120", 0.16); }); if (p) glow(g, pp[0], pp[1], (spec.heroLight || 3) * TS * 0.6, "255,220,160", 0.1); g.restore();
     }
     const ZALL = {};
     function registerZone(chN, zid, spec) {
@@ -771,6 +785,28 @@
         refreshSoon();
       };
       Z.tile = function (ch, sx, sy, tx, ty) { ctx(); if (ZX.id !== zid) syncZX(); return drawTile(ch, sx, sy, tx, ty); };
+      // GRAFICA HD-2D (js/hd2d-saga.js, solo con cfg.hd2d): dati della zona e pittura delle tessere su tele fuori schermo
+      if (cfg.hd2d) {
+        Z.hd2d = true;
+        Z.hdInfo = () => { ctx(); if (ZX.id !== zid) syncZX(); return { time: timeNow(), filter: (ZX.era && ZX.era.filter) || "", era: ZX.eraName || "", interior: !!spec.interior, solid: SOLID, hasGround: hdHasGround, houseId: hdHouse, facade: hdFacade }; };
+        Z.hdPaint = function (gc, pc, x0, y0, x1, y1, W, extra) {
+          const old = GP; ctx(); if (ZX.id !== zid) syncZX();
+          try {
+            ZX.lights.length = 0;
+            GP = pc; ZX.noGround = true; // sagome in piedi: la tessera senza il pavimento, in una cella 16×32 (spazio per ciò che sporge in alto)
+            W.props.forEach(([x, y], i) => {
+              if (x < x0 || x > x1 || y < y0 || y > y1) return; const c = W.propCells[i];
+              pc.setTransform(1, 0, 0, 1, c[0] - x * TS, c[1] + TS - y * TS); pc.clearRect(x * TS, y * TS - TS, TS, TS * 2);
+              pc.save(); pc.beginPath(); pc.rect(x * TS, y * TS - TS, TS, TS * 2); pc.clip(); safe(() => drawTile(at(x, y), x * TS, y * TS, x, y)); pc.restore();
+            });
+            pc.setTransform(1, 0, 0, 1, 0, 0); ZX.noGround = false;
+            GP = gc; // pavimento e facciate: le tessere come nel 2D (sotto le sagome solo il pavimento)
+            for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { if (W.kind[y][x] === "p") safe(() => ground(x * TS, y * TS, x, y)); else safe(() => drawTile(at(x, y), x * TS, y * TS, x, y)); }
+            Z.decor(0, 0); if (extra) safe(() => extra(gc));
+            return ZX.lights.splice(0);
+          } finally { GP = old; ZX.noGround = false; }
+        };
+      }
       const dd = (cx, cy) => ({ X: (tx) => tx * TS - cx, Y: (ty) => ty * TS - cy, fr: frNow(), step: stepOf(chN) });
       // negli interni basta camminare sulla soglia (la freccia in basso) per uscire
       if (spec.interior) { const ex = spec.exits ? Object.keys(spec.exits) : null; let armed = false; spec.__exitTick = (px, py) => { const tx = Math.floor(px / TS), ty = Math.floor((py - 4) / TS), on = ex ? ex.includes(tx + "," + ty) : at(tx, ty) === "v"; if (!on) { armed = true; return null; } if (armed) { armed = false; setTimeout(() => safe(() => leaveInterior(zid)), 0); } return null; }; }
