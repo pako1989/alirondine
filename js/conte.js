@@ -20,7 +20,7 @@
   const mem = () => (window.__conteCore && window.__conteCore.K ? window.__conteCore.K : null);
 
   const E = window.__sagaCore.create({
-    id: "conte", key: KEYS.conte, title: "Il Conte di Montecalcio", icon: "🎭", bg: "ct_titolo", chapters: 4,
+    id: "conte", key: KEYS.conte, hd2d: true, title: "Il Conte di Montecalcio", icon: "🎭", bg: "ct_titolo", chapters: 4,
     menuSub: "Quindici anni fa ti hanno cacciato per una busta che non era tua. Torni a Montecalcio con tre facce: il Conte, il Mercante, il Custode. Ognuno ti conosce con una sola.",
     theme: { accent: "#e0b44a", ink: "#fef3c7", paper: "rgba(28,12,8,.93)", font: "Georgia, 'Times New Roman', serif", chipBg: "#7f1d1d", chipBorder: "#e0b44a" },
     stats: { salotti: [0, 10, 0, "Salotti"], strada: [0, 10, 0, "Strada"], campo: [0, 10, 0, "Campo"], sospetto: [0, 10, 0, "Sospetto"] },

@@ -176,8 +176,8 @@
     const sig = o.id + "|" + o.info.era + "|" + o.w + "x" + o.h + "|" + o.map.map((r) => r.join ? r.join("") : r).join("");
     if (!world || sig !== lastSig) { lastSig = sig; build(Object.assign({ key: sig }, o)); }
     // camera: segue il Campione, ferma ai bordi come nel 2D
-    const hx = o.hx / TSZ, hz = o.hy / TSZ, viewW = 19, viewH = 11.5;
-    const tx = o.w <= viewW ? o.w / 2 : Math.max(viewW / 2, Math.min(o.w - viewW / 2, hx)), tz = o.h <= viewH ? o.h / 2 + 0.6 : Math.max(viewH / 2 - 0.4, Math.min(o.h - viewH / 2 + 1.2, hz));
+    const hx = o.hx / TSZ, hz = o.hy / TSZ, viewW = 19;
+    const tx = o.w <= viewW ? o.w / 2 : Math.max(viewW / 2, Math.min(o.w - viewW / 2, hx)), tz = o.h <= 17 ? (10.4 + o.h - 6.4) / 2 : Math.max(10.4, Math.min(o.h - 6.4, hz)); // campo visivo: ~10.7 caselle sopra il Campione, ~6.6 sotto
     if (!V.init || o.id !== V.id) { V.tx = tx; V.tz = tz; V.init = true; V.id = o.id; } V.tx += (tx - V.tx) * 0.2; V.tz += (tz - V.tz) * 0.2;
     const dist = 23, ang = 0.86; cam.position.set(V.tx, Math.sin(ang) * dist, V.tz + Math.cos(ang) * dist); cam.lookAt(V.tx, 0, V.tz); cam.updateMatrixWorld();
     // ridipinge le tessere visibili (animate: acqua, erba, neon) una volta ogni due fotogrammi

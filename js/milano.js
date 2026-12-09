@@ -30,7 +30,7 @@
   };
 
   const E = window.__sagaCore.create({
-    id: "milano",
+    id: "milano", hd2d: true,
     key: "ali-di-rondine.milano",
     title: "Operazione Fuorigioco Noir · Milano 1954",
     icon: "🕵️",

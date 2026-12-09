@@ -13,7 +13,7 @@
   if (window.__gp || !window.__sagaCore) return;
   const TS = 16;
   const E = window.__sagaCore.create({
-    id: "gp", key: "ali-di-rondine.gp", title: "Gran Premio del Pallone", icon: "🏁", bg: "gp_titolo", chapters: 3,
+    id: "gp", key: "ali-di-rondine.gp", hd2d: true, title: "Gran Premio del Pallone", icon: "🏁", bg: "gp_titolo", chapters: 3,
     menuSub: "Corse e calcio a Palladoro: ogni giro finisce in area, ogni tappa è una partita",
     theme: { accent: "#ffb02a", ink: "#fff6e0", paper: "rgba(18,20,36,.9)", font: "Trebuchet MS, sans-serif", chipBg: "#1c2040ee", chipBorder: "#ffb02a" },
     stats: { rosa: [-9, 9, 0, "Rispetto di Rosalba"], team: [0, 99, 0, "Spirito dell'Officina"] },

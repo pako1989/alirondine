@@ -30,7 +30,7 @@
     popolo: ["liberta", "Il popolo delle saline", "I minatori: «Se la finale è nostra, giocatela qui, con noi a guardare.»"],
   };
   const E = window.__sagaCore.create({
-    id: "ducati", key: "ali-di-rondine.ducati", title: "La Guerra dei Tre Ducati", icon: "⚖️", bg: "td_titolo", chapters: 3,
+    id: "ducati", key: "ali-di-rondine.ducati", hd2d: true, title: "La Guerra dei Tre Ducati", icon: "⚖️", bg: "td_titolo", chapters: 3,
     menuSub: "Tre ducati, una coppa, le saline: e una bilancia dove i tuoi compagni decidono con te",
     theme: { accent: "#c8a040", ink: "#f4ead8", paper: "rgba(34,24,14,.94)", font: "Georgia, serif", chipBg: "#2a1e14ee", chipBorder: "#c8a040" },
     stats: { morale: [0, 99, 0, "Convinzione: Morale"], utile: [0, 99, 0, "Convinzione: Utile"], liberta: [0, 99, 0, "Convinzione: Libertà"] },

@@ -11,7 +11,7 @@
   if (window.__leo || !window.__sagaCore || !window.__hd) return;
   const HD = window.__hd, FX = HD.F;
   const E = window.__sagaCore.create({
-    id: "leo", key: "ali-di-rondine.leo", title: "L'Estate del Muro", icon: "🧱", bg: "lm_titolo", chapters: 5, travel: true,
+    id: "leo", key: "ali-di-rondine.leo", hd2d: true, title: "L'Estate del Muro", icon: "🧱", bg: "lm_titolo", chapters: 5, travel: true,
     menuSub: "Agosto al Borgo Marino, tre anni prima. Leo ha quattordici anni, un pallone sgonfio e un fratello che sa fare tutto. Ogni ricordo si gioca due volte: come lo racconta lui e com'è andata davvero.",
     theme: { accent: "#f97316", ink: "#1f1410", paper: "rgba(255,247,232,.97)", font: "Georgia, 'Times New Roman', serif", chipBg: "#fed7aa", chipBorder: "#9a3412" },
     stats: { leggenda: [0, 12, 0, "Leggenda"], verita: [0, 12, 0, "Verità"] },

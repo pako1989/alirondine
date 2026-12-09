@@ -24,7 +24,7 @@
     finale: ["La Gazzetta di Lustrino", "STASERA L'ULTIMA PUNTATA IN DIRETTA", "Zoccoli d'Oro contro Cuccioli in Campo. Il copione è segreto. Il finale, si dice, è triste."],
   };
   const E = window.__sagaCore.create({
-    id: "cavallo", key: "ali-di-rondine.cavallo", title: "Il Cavallo Star", icon: "🐴", bg: "cs_titolo", chapters: 3,
+    id: "cavallo", key: "ali-di-rondine.cavallo", hd2d: true, title: "Il Cavallo Star", icon: "🐴", bg: "cs_titolo", chapters: 3,
     menuSub: "Una vecchia star equina vuole tornare in onda col reboot della sua sitcom sul calcio. Tu sei la sua spalla. Copioni, ciak e giornali",
     theme: { accent: "#ff7aa8", ink: "#3a2a3a", paper: "rgba(255,248,252,.96)", font: "'Trebuchet MS', system-ui, sans-serif", chipBg: "#fff4f8ee", chipBorder: "#3a2a3a" },
     stats: { fama: [0, 99, 0, "Fama"], verita: [0, 99, 0, "Verità"], baldo: [0, 99, 0, "Baldo con te"] },

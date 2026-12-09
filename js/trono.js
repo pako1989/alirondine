@@ -26,7 +26,7 @@
     pietrabruna: { n: "Casa Pietrabruna", s: "⛰️", c: "#5a4a3a", c2: "#c8b898", motto: "«Una parola, come una pietra»" },
   };
   const E = window.__sagaCore.create({
-    id: "trono", key: "ali-di-rondine.trono", title: "Il Trono di Cuoio", icon: "👑", bg: "tc_titolo", chapters: 3,
+    id: "trono", key: "ali-di-rondine.trono", hd2d: true, title: "Il Trono di Cuoio", icon: "👑", bg: "tc_titolo", chapters: 3,
     menuSub: "Sette casate, un trono cucito con il primo pallone, e una partita in cui contano più i patti dei gol",
     theme: { accent: "#ffd27a", ink: "#f0e4c8", paper: "rgba(26,16,8,.92)", font: "Georgia, serif", chipBg: "#2a1a0cee", chipBorder: "#c8a050" },
     stats: { onore: [-9, 99, 0, "Onore a corte"], intrighi: [0, 99, 0, "Intrighi scoperti"] },
