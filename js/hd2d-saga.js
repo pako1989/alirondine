@@ -19,7 +19,7 @@
   let lastFrame = 0, frameN = 0, slowFrames = 0, scaleLow = false, lastSig = "";
   const V = { tx: 0, tz: 0 };
 
-  const setOn = () => { try { return !!JSON.parse(localStorage.getItem(SETK) || "{}").hd2d; } catch (e) { return false; } };
+  const setOn = () => { try { return JSON.parse(localStorage.getItem(SETK) || "{}").hd2d !== false; } catch (e) { return true; } };
   function tex(c) { const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace; return t; }
   const mk = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
 
@@ -61,6 +61,7 @@
             vec2 d=vUv-.5;c*=1.-dot(d,d)*(night>.5?.9:.5);gl_FragColor=vec4(c,1.);}`,
       });
       postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
+      glc.addEventListener("webglcontextlost", (e) => { e.preventDefault(); failed = true; HDS.on = false; glc.style.display = "none"; }); // scheda grafica persa a metà partita: si torna alla Classica
       const loop = () => { if (glc && glc.style.display !== "none" && performance.now() - lastFrame > 160) glc.style.display = "none"; requestAnimationFrame(loop); }; requestAnimationFrame(loop);
       return true;
     } catch (e) { failed = true; try { console.warn("HD-2D non disponibile:", e && e.message); } catch (x) {} return false; }

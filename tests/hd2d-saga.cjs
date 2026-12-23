@@ -6,6 +6,9 @@ const L = require("./lib.cjs");
   await page.evaluate(() => window.__tempo.open()); await page.evaluate(() => window.T_.click("Inizia la storia")); await L.advance(page);
   await page.waitForTimeout(500);
   const gl = () => page.evaluate(() => { const c = document.getElementById("hd2dCv"); return c ? c.style.display !== "none" : false; });
+  // di partenza accesa; chi l'aveva spenta la ritrova spenta (tests/hd2d-default.cjs)
+  if (!(await page.evaluate(() => window.__ali.SET.hd2d === true))) errors.push("HD-2D non accesa di partenza");
+  await page.evaluate(() => { window.__ali.SET.hd2d = false; }); await page.waitForTimeout(600);
   if (await gl()) errors.push("tela HD-2D visibile con l'opzione spenta");
   await page.evaluate(() => { window.__ali.SET.hd2d = true; }); await page.waitForTimeout(900);
   if (!(await gl())) errors.push("tela HD-2D non visibile con l'opzione accesa");
