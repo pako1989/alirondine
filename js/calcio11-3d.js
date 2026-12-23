@@ -10,6 +10,16 @@
   const safe = (fn, d) => { try { return fn(); } catch (e) { return d; } };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  // Smorzamento a tempo: stessa resa a 30, 60 o 144 fps
+  const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
+  // Effetti d'impatto (come in Gabbia 3D): t = scossa (0..1), stop = fermo immagine in secondi, n = scintille, fov = zoom in gradi
+  const FX_NAMES = ["Spenti", "Ridotti", "Pieni"];
+  const FX_TIERS = {
+    small: { t: 0.16, stop: 0, n: 6, fov: 0 },
+    medium: { t: 0.4, stop: 0.05, n: 12, fov: 1.5 },
+    large: { t: 0.8, stop: 0.12, n: 26, fov: 5 }
+  };
+  const STEP = 1 / 60, FOV = 48;
   const hypot = Math.hypot || ((x, y) => Math.sqrt(x * x + y * y));
 
   // Dimensioni regolamentari in unità virtuali Three.js (scala 1 unità = ~1 metro)
@@ -277,9 +287,18 @@
       wins: r.wins | 0,
       goals: r.goals | 0,
       cups: r.cups | 0,
+      fx: r.fx === 0 || r.fx === 1 || r.fx === 2 ? r.fx : (safe(() => matchMedia("(prefers-reduced-motion: reduce)").matches, false) ? 1 : 2), // Effetti d'impatto: 0 spenti, 1 ridotti, 2 pieni
       duration: r.duration === 180 ? 180 : r.duration === 300 ? 300 : 90,
       cupRun: r.cupRun && typeof r.cupRun.round === "number" ? r.cupRun : null
     };
+  }
+  function setFx(v) {
+    const r = loadRec();
+    r.fx = clamp(v | 0, 0, 2);
+    saveRec(r);
+    if (M && M.fx) M.fx.lvl = r.fx;
+    safe(() => window.showFeatureCutIn && window.showFeatureCutIn("EFFETTI D'IMPATTO", "Calcio a 11 3D: " + FX_NAMES[r.fx], "💥"), 0);
+    return r.fx;
   }
   function saveRec(r) { safe(() => localStorage.setItem(KEY, JSON.stringify(r)), 0); }
 
@@ -700,6 +719,7 @@
       return;
     }
 
+    closeMatch(); // rivincita: libera scheda grafica, tastiera e tocchi della partita precedente
     const rec = loadRec();
     const stad = STADIUMS[opts.stadiumId || rec.stadium] || STADIUMS.riviera;
     const teamAData = TEAMS.find((t) => t.id === (opts.teamA || rec.team)) || TEAMS[0];
@@ -775,7 +795,7 @@
     scene.background = new THREE.Color(stad.sky);
     scene.fog = new THREE.FogExp2(stad.fog, stad.fogD);
 
-    const camera = new THREE.PerspectiveCamera(48, 16 / 10, 0.5, 250);
+    const camera = new THREE.PerspectiveCamera(FOV, 16 / 10, 0.5, 250);
 
     // Illuminazione
     const hemi = new THREE.HemisphereLight(stad.hemiSky, stad.hemiGnd, 0.75);
@@ -812,7 +832,6 @@
     goalLeft.position.set(-HX, 0, 0);
     const goalRight = buildGoal3D(THREE, true, netTex);
     goalRight.position.set(HX, 0, 0);
-    goalRight.rotation.y = Math.PI;
     scene.add(goalLeft, goalRight);
 
     // Pallone 3D
@@ -829,6 +848,16 @@
     ballShadow.rotation.x = -Math.PI / 2;
     ballShadow.position.y = 0.02;
     scene.add(ballShadow);
+
+    // Scintille degli impatti
+    const sparkGeo = new THREE.OctahedronGeometry(0.13, 0), sparks = [];
+    let sparkCur = 0;
+    for (let i = 0; i < 40; i++) {
+      const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      m.visible = false; m.userData.__noOutline = true;
+      scene.add(m);
+      sparks.push({ m, vx: 0, vy: 0, vz: 0, life: 0 });
+    }
 
     // Creazione 22 Atleti
     const teamA = [];
@@ -907,8 +936,30 @@
     let shootCharge = 0;
     let bannerTimer = 0;
 
+    let simT = 0, acc = 0; // orologio della simulazione e tempo da smaltire a passi fissi
+    let goalT = 0, goalSide = ""; // dopo il gol: palla in rete ed esultanza, poi calcio d'inizio
+    const fx = { lvl: rec.fx, trauma: 0, t: 0, stop: 0, fov: 0 };
+    const camPos = new THREE.Vector3(0, 12.5, 26), camLook = new THREE.Vector3(0, 1.2, 0), vPos = new THREE.Vector3(), vLook = new THREE.Vector3();
+
+    // Unica porta per gli impatti: le scosse si sommano, i fermi immagine no (vince il più lungo)
+    function impact(tier, x, y, z, col, mul) {
+      const T = FX_TIERS[tier], k = mul === undefined ? 1 : mul, n = Math.round(T.n * (fx.lvl ? 1 : 0.6));
+      for (let i = 0; i < n; i++) {
+        const s = sparks[sparkCur], a = (i / n) * Math.PI * 2, v = 3.6 + (i % 3) * 1.6;
+        sparkCur = (sparkCur + 1) % sparks.length;
+        s.m.position.set(x, y, z); s.m.material.color.setHex(col); s.m.scale.setScalar(1); s.m.visible = true;
+        s.vx = Math.cos(a) * v; s.vy = 2.6 + (i % 4) * 1.3; s.vz = Math.sin(a) * v; s.life = 0.48;
+      }
+      if (!fx.lvl) return;
+      fx.trauma = Math.min(1, fx.trauma + T.t * k);
+      if (fx.lvl < 2) return;
+      fx.stop = Math.max(fx.stop, T.stop);
+      fx.fov = Math.max(fx.fov, T.fov * k);
+    }
+
     // Oggetto stato globale del match
     M = {
+      fx,
       running: true,
       animId: 0,
       renderer,
@@ -1027,10 +1078,12 @@
       ball.lastKickId = (ball.lastKickId || 0) + 1;
       ball.lastKick = "A";
       sfx("kick");
+      impact(power > 0.75 ? "medium" : "small", user.x, 0.4, user.z, 0xffd23f);
       shootCharge = 0;
     }
 
     function doTackle() {
+      if (goalT > 0) return;
       const user = teamA[activeAIdx];
       // Slancio in avanti del giocatore controllato dall'utente
       const fX = Math.cos(user.rot);
@@ -1052,6 +1105,7 @@
           opp.vz *= 0.2;
           opp.stunT = 1.0;
           opp.tackleCooldown = 2.2;
+          impact("medium", opp.x, 0.4, opp.z, 0xffd23f);
           showBanner("GRAN CONTRASTO!", `${user.data.name} ruba palla a ${opp.data.name}!`, 1400);
           return;
         }
@@ -1064,6 +1118,7 @@
           ball.holder = user;
           ball.lastKick = "A";
           ball.noStealT = 1.0;
+          impact("small", ball.x, 0.4, ball.z, 0xffd23f);
           showBanner("INTERCETTO IN SCIVOLATA!", user.data.name, 1200);
           return;
         }
@@ -1108,6 +1163,7 @@
     const stickEl = body.querySelector("#c11Stick");
     const knobEl = body.querySelector("#c11Knob");
     let touchId = null;
+    const cleanups = [];
 
     if (stickEl) {
       const onTouchMove = (e) => {
@@ -1153,6 +1209,7 @@
       window.addEventListener("touchmove", onTouchMove, { passive: true });
       window.addEventListener("touchend", onTouchEnd, { passive: true });
       window.addEventListener("touchcancel", onTouchEnd, { passive: true });
+      cleanups.push(() => { window.removeEventListener("touchmove", onTouchMove); window.removeEventListener("touchend", onTouchEnd); window.removeEventListener("touchcancel", onTouchEnd); });
     }
 
     // Eventi Pulsanti Touch
@@ -1209,6 +1266,8 @@
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     M.keyCleanup = () => {
+      clearTimeout(bannerTimer);
+      cleanups.forEach((f) => f());
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
@@ -1244,24 +1303,92 @@
       radarCtx.fillRect(bx - 1.5, bz - 1.5, 3, 3);
     }
 
-    // --- GAME LOOP A 60 FPS ---
+    // --- FISICA E POSIZIONAMENTO 22 ATLETI ---
+    function updatePlayer(p, isUser, dt) {
+      p.x += p.vx;
+      p.z += p.vz;
+      p.x = clamp(p.x, -HX + 0.5, HX - 0.5);
+      p.z = clamp(p.z, -HZ + 0.5, HZ - 0.5);
+
+      // Aggiorna mesh Three.js
+      p.mesh.root.position.set(p.x, 0, p.z);
+      p.mesh.root.rotation.y = -p.rot + Math.PI / 2;
+
+      // Cursore attivo
+      p.mesh.cursor.visible = isUser;
+      p.mesh.ring.visible = isUser;
+      if (isUser) p.mesh.cursor.rotation.y += dt * 3;
+
+      // Cooldown tackle
+      if (p.tackleCooldown > 0) p.tackleCooldown -= dt;
+
+      // Animazione scivolata / tackle
+      if (p.tackleTime > 0) {
+        p.tackleTime -= dt;
+        p.mesh.body.position.y = -0.32;
+        p.mesh.body.rotation.x = 0.5;
+        p.mesh.legL.rotation.x = 1.35;
+        p.mesh.legR.rotation.x = -0.7;
+        p.mesh.armL.rotation.x = -0.8;
+        p.mesh.armR.rotation.x = 0.8;
+      } else {
+        p.mesh.body.position.y = 0;
+        p.mesh.body.rotation.x = 0;
+        // Animazione ciclica gambe e braccia se in movimento
+        const speed = hypot(p.vx, p.vz);
+        if (speed > 0.02) {
+          p.mesh.step += speed * 2.8;
+          const legAngle = Math.sin(p.mesh.step) * 0.65;
+          p.mesh.legL.rotation.x = legAngle;
+          p.mesh.legR.rotation.x = -legAngle;
+          p.mesh.armL.rotation.x = -legAngle * 0.7;
+          p.mesh.armR.rotation.x = legAngle * 0.7;
+        } else {
+          p.mesh.legL.rotation.x = 0;
+          p.mesh.legR.rotation.x = 0;
+          p.mesh.armL.rotation.x = 0;
+          p.mesh.armR.rotation.x = 0;
+        }
+      }
+    }
+
+    // --- CICLO DI GIOCO: simulazione a passi fissi da 1/60, disegno a ogni fotogramma (stessa velocità a 30, 60, 90 o 120 Hz) ---
     let lastTime = performance.now();
+    const me = M;
 
     function loop(now) {
-      if (!M || !M.running) return;
-      // 2026-11-07: la fisica è a passi fissi per frame: sui telefoni a 90/120 Hz tutto andava 1,5-2 volte più veloce. Massimo 60 passi al secondo.
-      if (now - lastTime < 14) { M.animId = requestAnimationFrame(loop); return; }
-      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      if (M !== me || !M.running) return;
+      const dt = clamp((now - lastTime) / 1000, 0, 0.05);
       lastTime = now;
+      advance(Math.abs(dt - STEP) < 0.002 ? STEP : dt);
+      if (M === me && M.running) M.animId = requestAnimationFrame(loop);
+    }
+
+    // Un fotogramma: durante il fermo immagine la partita quasi si ferma, scossa e telecamera restano in tempo reale
+    function advance(dt) {
+      const slow = fx.stop > 0;
+      if (slow) fx.stop = Math.max(0, fx.stop - dt);
+      acc += slow ? dt * 0.05 : dt;
+      while (acc > STEP - 1e-6 && M === me && M.running) { acc -= STEP; step(STEP); }
+      if (M === me && M.running) draw(dt);
+    }
+
+    function step(dt) {
+      simT += dt;
 
       // Aggiornamento tastiera -> input stick se usato su desktop
-      if (keysDown["w"] || keysDown["arrowup"]) inputStick.z = -1;
-      else if (keysDown["s"] || keysDown["arrowdown"]) inputStick.z = 1;
-      else if (touchId === null) inputStick.z = 0;
+      if (M.bot) M.bot();
+      else {
+        if (keysDown["w"] || keysDown["arrowup"]) inputStick.z = -1;
+        else if (keysDown["s"] || keysDown["arrowdown"]) inputStick.z = 1;
+        else if (touchId === null) inputStick.z = 0;
 
-      if (keysDown["a"] || keysDown["arrowleft"]) inputStick.x = -1;
-      else if (keysDown["d"] || keysDown["arrowright"]) inputStick.x = 1;
-      else if (touchId === null) inputStick.x = 0;
+        if (keysDown["a"] || keysDown["arrowleft"]) inputStick.x = -1;
+        else if (keysDown["d"] || keysDown["arrowright"]) inputStick.x = 1;
+        else if (touchId === null) inputStick.x = 0;
+      }
+
+      if (goalT > 0) { stepGoal(dt); return; }
 
       // Timer partita
       if (matchTime > 0) {
@@ -1302,55 +1429,6 @@
         userA.vz *= 0.82;
       }
 
-      // --- FISICA E POSIZIONAMENTO 22 ATLETI ---
-      const updatePlayer = (p, isUser) => {
-        p.x += p.vx;
-        p.z += p.vz;
-        p.x = clamp(p.x, -HX + 0.5, HX - 0.5);
-        p.z = clamp(p.z, -HZ + 0.5, HZ - 0.5);
-
-        // Aggiorna mesh Three.js
-        p.mesh.root.position.set(p.x, 0, p.z);
-        p.mesh.root.rotation.y = -p.rot + Math.PI / 2;
-
-        // Cursore attivo
-        p.mesh.cursor.visible = isUser;
-        p.mesh.ring.visible = isUser;
-        if (isUser) p.mesh.cursor.rotation.y += dt * 3;
-
-        // Cooldown tackle
-        if (p.tackleCooldown > 0) p.tackleCooldown -= dt;
-
-        // Animazione scivolata / tackle
-        if (p.tackleTime > 0) {
-          p.tackleTime -= dt;
-          p.mesh.body.position.y = -0.32;
-          p.mesh.body.rotation.x = 0.5;
-          p.mesh.legL.rotation.x = 1.35;
-          p.mesh.legR.rotation.x = -0.7;
-          p.mesh.armL.rotation.x = -0.8;
-          p.mesh.armR.rotation.x = 0.8;
-        } else {
-          p.mesh.body.position.y = 0;
-          p.mesh.body.rotation.x = 0;
-          // Animazione ciclica gambe e braccia se in movimento
-          const speed = hypot(p.vx, p.vz);
-          if (speed > 0.02) {
-            p.mesh.step += speed * 2.8;
-            const legAngle = Math.sin(p.mesh.step) * 0.65;
-            p.mesh.legL.rotation.x = legAngle;
-            p.mesh.legR.rotation.x = -legAngle;
-            p.mesh.armL.rotation.x = -legAngle * 0.7;
-            p.mesh.armR.rotation.x = legAngle * 0.7;
-          } else {
-            p.mesh.legL.rotation.x = 0;
-            p.mesh.legR.rotation.x = 0;
-            p.mesh.armL.rotation.x = 0;
-            p.mesh.armR.rotation.x = 0;
-          }
-        }
-      };
-
       // AI Compagni Squadra A (senza palla)
       let pressA = null, minADist = 999;
       teamA.forEach((q, qi) => { if (qi === 0 || qi === activeAIdx) return; const d = hypot(q.x - ball.x, q.z - ball.z); if (d < minADist) { minADist = d; pressA = q; } });
@@ -1367,14 +1445,14 @@
           } else {
             // 2026-11-07: compagni attivi. Con palla: i più avanzati si smarcano in avanti (+x), con ondeggio. Senza palla: linea che sale/scende con la palla e il compagno più vicino pressa.
             const aHas = ball.holder && ball.holder.team === "A", fw = p.baseX > 0 ? 1 : p.baseX > -HX * 0.45 ? 0.55 : 0.2;
-            let targetX = p.baseX + ball.x * 0.5 + (aHas ? fw * 16 : -fw * 4), targetZ = p.baseZ + ball.z * 0.38 + (aHas ? Math.sin(performance.now() / 900 + idx * 1.7) * 5 * fw : 0), mx = p.spd * 0.85;
+            let targetX = p.baseX + ball.x * 0.5 + (aHas ? fw * 16 : -fw * 4), targetZ = p.baseZ + ball.z * 0.38 + (aHas ? Math.sin(simT / 0.9 + idx * 1.7) * 5 * fw : 0), mx = p.spd * 0.85;
             if (!aHas && p === pressA) { targetX = ball.x; targetZ = ball.z; mx = p.spd * 1.05; }
             targetX = clamp(targetX, -HX + 4, HX - 4); targetZ = clamp(targetZ, -HZ + 2, HZ - 2);
             const ddx = targetX - p.x, ddz = targetZ - p.z, dd = hypot(ddx, ddz);
             if (dd > 1.2) { const sp = Math.min(mx, dd * 0.08 + 0.02); p.vx = ddx / dd * sp; p.vz = ddz / dd * sp; p.rot = Math.atan2(ddz, ddx); } else { p.vx *= 0.8; p.vz *= 0.8; }
           }
         }
-        updatePlayer(p, isUser);
+        updatePlayer(p, isUser, dt);
       });
 
       // AI Squadra B (avversari con pressing e contrasti)
@@ -1395,10 +1473,10 @@
 
       teamB.forEach((p, idx) => {
         if (idx === 0) {
-          updatePlayer(p, false);
+          updatePlayer(p, false, dt);
           return;
         }
-        if (p.stunT > 0) { p.stunT -= dt; p.vx *= 0.5; p.vz *= 0.5; updatePlayer(p, false); return; } // 2026-11-07: sgambettato dal contrasto
+        if (p.stunT > 0) { p.stunT -= dt; p.vx *= 0.5; p.vz *= 0.5; updatePlayer(p, false, dt); return; } // 2026-11-07: sgambettato dal contrasto
 
         // Se il giocatore B è il portatore di palla
         if (ball.holder === p) {
@@ -1417,6 +1495,7 @@
             ball.lastKickId = (ball.lastKickId || 0) + 1;
             ball.lastKick = "B";
             sfx("kick");
+            impact("small", p.x, 0.4, p.z, 0xfb7185);
           }
         } else if (p === chaserB) {
           // Inseguitore principale della palla: PRESSING AGGRESSIVO
@@ -1436,6 +1515,7 @@
             p.vz += (dz / d) * 0.4;
             sfx("tackle");
 
+            impact("medium", ball.x, 0.4, ball.z, 0xfb7185, 0.8);
             // Ruba palla se l'utente non ha passato o scattato via
             if (Math.random() < 0.72) {
               const stolenFrom = ball.holder;
@@ -1457,12 +1537,12 @@
           // 2026-11-07: anche gli avversari si muovono: con palla salgono verso -x, senza palla fanno linea sulla palla
           const bHas = ball.holder && ball.holder.team === "B", fwB = p.baseX < 0 ? 1 : p.baseX < HX * 0.45 ? 0.55 : 0.2;
           const targetX = clamp(p.baseX + ball.x * 0.5 - (bHas ? fwB * 16 : -fwB * 4 * 0), -HX + 4, HX - 4);
-          const targetZ = clamp(p.baseZ + ball.z * 0.38 + (bHas ? Math.sin(performance.now() / 900 + idx * 1.3) * 5 * fwB : 0), -HZ + 2, HZ - 2);
+          const targetZ = clamp(p.baseZ + ball.z * 0.38 + (bHas ? Math.sin(simT / 0.9 + idx * 1.3) * 5 * fwB : 0), -HZ + 2, HZ - 2);
           const ddx = targetX - p.x, ddz = targetZ - p.z, dd = hypot(ddx, ddz);
           if (dd > 1.2) { const sp = Math.min(p.spd * 0.85, dd * 0.08 + 0.02); p.vx = ddx / dd * sp; p.vz = ddz / dd * sp; p.rot = Math.atan2(ddz, ddx); } else { p.vx *= 0.8; p.vz *= 0.8; }
         }
 
-        updatePlayer(p, false);
+        updatePlayer(p, false, dt);
       });
 
       // --- CONTATTO FISICO E PRESSING CORPO A CORPO ---
@@ -1480,6 +1560,7 @@
             if (def.pressTicks > (def.team === "B" ? 40 : 22)) {
               def.pressTicks = 0;
               sfx("tackle");
+              impact("small", ball.x, 0.4, ball.z, def.team === "A" ? 0xffd23f : 0xfb7185);
               if (def.team === "A") {
                 // Il giocatore controllato dall'utente recupera palla per pressing!
                 ball.holder = def;
@@ -1532,6 +1613,7 @@
           const pl = allPlayers[i];
           const dist = hypot(pl.x - ball.x, pl.z - ball.z);
           if (dist < 1.45 && ball.y < 1.5) {
+            if (pl.idx === 0 && pl.team !== ball.lastKick && hypot(ball.vx, ball.vz) > 1) impact("medium", ball.x, ball.y, ball.z, 0xffffff, 0.8); // parata su tiro forte
             ball.holder = pl;
             ball.lastKick = pl.team;
             if (pl.team === "A") activeAIdx = pl.idx;
@@ -1547,7 +1629,7 @@
         showBanner("GOL DI RONDINE FC!", `${teamA[activeAIdx].data.name} insacca alle spalle del portiere!`, 3200);
         sfx("goal");
         body.querySelector("#c11Score").textContent = `${scoreA} – ${scoreB}`;
-        resetPositions("B");
+        startGoal("A");
       }
       // Porta Sinistra (propria): Gol Squadra B
       else if (ball.x < -HX && Math.abs(ball.z) < GW / 2 && ball.y < GH) {
@@ -1555,7 +1637,7 @@
         showBanner(`GOL DI ${teamBData.name.toUpperCase()}!`, "Palla all'incrocio dei pali!", 3200);
         sfx("goal");
         body.querySelector("#c11Score").textContent = `${scoreA} – ${scoreB}`;
-        resetPositions("A");
+        startGoal("B");
       }
       // Palla fuori dalle linee laterali
       else if (Math.abs(ball.z) > HZ) {
@@ -1571,53 +1653,90 @@
         showBanner("RIMESSA DAL FONDO", "", 1200);
       }
 
-      // Aggiorna mesh pallone Three.js
+    }
+
+    // Il gol si vede: palla in rete ed esultanza, orologio fermo, poi calcio d'inizio a chi ha subito
+    function startGoal(side) {
+      goalSide = side;
+      goalT = 1.5;
+      ball.holder = null;
+      if (Math.abs(ball.vx) < 0.4) ball.vx = Math.sign(ball.x) * 0.4;
+      impact("large", Math.sign(ball.x) * HX, 1.2, ball.z, side === "A" ? 0xffd23f : 0xfb7185, side === "A" ? 1 : 0.7);
+    }
+
+    function stepGoal(dt) {
+      const s = Math.sign(ball.x), back = HX + GD - 0.35, hz = GW / 2 - 0.3;
+      ball.x += ball.vx; ball.z += ball.vz; ball.y += ball.vy;
+      if (Math.abs(ball.x) > back) { ball.x = s * back; ball.vx *= -0.05; ball.vz *= 0.3; }
+      if (Math.abs(ball.x) < HX + 0.3) { ball.x = s * (HX + 0.3); ball.vx = 0; }
+      if (Math.abs(ball.z) > hz) { ball.z = Math.sign(ball.z) * hz; ball.vz = 0; }
+      ball.y = Math.min(ball.y, GH - 0.3);
+      ball.vy -= 0.022;
+      if (ball.y <= BALL_R) { ball.y = BALL_R; ball.vy = -ball.vy * 0.4; ball.vx *= 0.9; ball.vz *= 0.9; }
+      teamA.concat(teamB).forEach((p) => {
+        p.vx *= 0.9; p.vz *= 0.9;
+        updatePlayer(p, false, dt);
+        if (p.team === goalSide) { // esultanza
+          const w = simT * 12 + p.idx;
+          p.mesh.armL.rotation.x = -2.7 + Math.sin(w) * 0.25;
+          p.mesh.armR.rotation.x = -2.7 - Math.sin(w) * 0.25;
+          p.mesh.body.position.y = Math.abs(Math.sin(simT * 8 + p.idx)) * 0.2;
+        }
+      });
+      goalT -= dt;
+      if (goalT <= 0) { goalT = 0; resetPositions(goalSide === "A" ? "B" : "A"); }
+    }
+
+    function draw(dt) {
+      // Pallone e ombra
       ballMesh.position.set(ball.x, ball.y, ball.z);
       ballShadow.position.set(ball.x, 0.02, ball.z);
       ballShadow.scale.setScalar(Math.max(0.4, 1.0 - ball.y * 0.15));
 
-      // --- SISTEMA TELECAMERE 3D MULTIPLE ---
+      // Scintille
+      sparks.forEach((s) => {
+        if (s.life <= 0) return;
+        s.life -= dt; s.vy -= 11 * dt;
+        s.m.position.x += s.vx * dt; s.m.position.y = Math.max(0.05, s.m.position.y + s.vy * dt); s.m.position.z += s.vz * dt;
+        s.m.scale.setScalar(clamp(s.life / 0.3, 0, 1) || 0.001);
+        if (s.life <= 0) s.m.visible = false;
+      });
+
+      // --- TELECAMERE: posizione e sguardo smorzati a tempo ---
       const curCam = CAM_MODES[curCamIdx].id;
-      if (curCam === "broadcast") {
-        const camTargetX = clamp(ball.x * 0.85, -38, 38); // 2026-11-07: TV più vicina (prima y 19 / z 40: giocatori minuscoli sul telefono)
-        const camTargetY = 12.5 + Math.abs(ball.x) * 0.04;
-        const camTargetZ = 26 + ball.z * 0.3;
-        camera.position.x += (camTargetX - camera.position.x) * 0.08;
-        camera.position.y += (camTargetY - camera.position.y) * 0.08;
-        camera.position.z += (camTargetZ - camera.position.z) * 0.08;
-        camera.lookAt(ball.x * 0.88, 1.2, ball.z * 0.4);
+      let rate = 5;
+      if (goalT > 0 && fx.lvl === 2) { // primo piano sulla porta
+        const s = Math.sign(ball.x);
+        vPos.set(s * HX * 0.76, 6.5, 17); vLook.set(s * HX, 1.2, ball.z * 0.5); rate = 4;
       } else if (curCam === "tactical") {
-        const camTargetX = clamp(ball.x * 0.6, -26, 26);
-        const camTargetY = 36;
-        const camTargetZ = 28;
-        camera.position.x += (camTargetX - camera.position.x) * 0.08;
-        camera.position.y += (camTargetY - camera.position.y) * 0.08;
-        camera.position.z += (camTargetZ - camera.position.z) * 0.08;
-        camera.lookAt(ball.x * 0.75, 0, ball.z * 0.25);
+        vPos.set(clamp(ball.x * 0.6, -26, 26), 36, 28); vLook.set(ball.x * 0.75, 0, ball.z * 0.25);
       } else if (curCam === "endtoend") {
-        const focusP = teamA[activeAIdx];
-        const camTargetX = clamp(focusP.x - 18, -HX + 2, HX - 8);
-        const camTargetY = 12;
-        const camTargetZ = focusP.z * 0.6;
-        camera.position.x += (camTargetX - camera.position.x) * 0.1;
-        camera.position.y += (camTargetY - camera.position.y) * 0.1;
-        camera.position.z += (camTargetZ - camera.position.z) * 0.1;
-        camera.lookAt(ball.x + 10, 1.2, ball.z * 0.5);
+        const p = teamA[activeAIdx];
+        vPos.set(clamp(p.x - 18, -HX + 2, HX - 8), 12, p.z * 0.6); vLook.set(ball.x + 10, 1.2, ball.z * 0.5); rate = 6.3;
       } else if (curCam === "action") {
-        const camTargetX = clamp(ball.x * 0.85, -34, 34);
-        const camTargetY = 12;
-        const camTargetZ = 22;
-        camera.position.x += (camTargetX - camera.position.x) * 0.12;
-        camera.position.y += (camTargetY - camera.position.y) * 0.12;
-        camera.position.z += (camTargetZ - camera.position.z) * 0.12;
-        camera.lookAt(ball.x, 1.0, ball.z * 0.7);
+        vPos.set(clamp(ball.x * 0.85, -34, 34), 12, 22); vLook.set(ball.x, 1.0, ball.z * 0.7); rate = 7.7;
+      } else { // 2026-11-07: TV più vicina (prima y 19 / z 40: giocatori minuscoli sul telefono)
+        vPos.set(clamp(ball.x * 0.85, -38, 38), 12.5 + Math.abs(ball.x) * 0.04, 26 + ball.z * 0.3); vLook.set(ball.x * 0.88, 1.2, ball.z * 0.4);
       }
+      camPos.lerp(vPos, damp(rate, dt));
+      camLook.lerp(vLook, damp(goalT > 0 ? 6 : 16, dt));
+      camera.position.copy(camPos);
+      camera.lookAt(camLook);
+      // Scossa per ultima, sopra l'inseguimento: trauma al quadrato, onde sommate, sempre a zero da sola
+      if (fx.trauma > 0) {
+        fx.t += dt;
+        const t = fx.t, k = fx.trauma * fx.trauma * (fx.lvl === 2 ? 1 : fx.lvl === 1 ? 0.35 : 0);
+        camera.translateX(k * 0.6 * (0.6 * Math.sin(t * 51) + 0.4 * Math.sin(t * 83 + 2)));
+        camera.translateY(k * 0.48 * (0.6 * Math.sin(t * 61 + 1) + 0.4 * Math.sin(t * 97)));
+        if (fx.lvl === 2) camera.rotateZ(k * 0.022 * Math.sin(t * 43));
+        fx.trauma = Math.max(0, fx.trauma - dt * 1.5);
+      }
+      if (fx.fov > 0) fx.fov = fx.fov < 0.03 ? 0 : fx.fov * Math.exp(-6 * dt);
+      if (camera.fov !== FOV - fx.fov) { camera.fov = FOV - fx.fov; camera.updateProjectionMatrix(); }
 
       // Render Three.js e Minimappa Radar
       renderer.render(scene, camera);
       updateRadar();
-
-      M.animId = requestAnimationFrame(loop);
     }
 
     // Termine Match
@@ -1633,6 +1752,7 @@
 
       const isWon = scoreA > scoreB;
       const resTitle = isWon ? "🏆 VITTORIA!" : scoreA === scoreB ? "PAREGGIO" : "SCONFITTA";
+      closeMatch();
       const bEl = shell(resTitle, false);
 
       bEl.innerHTML = `
@@ -1662,7 +1782,19 @@
       renderer.setSize(w, h, false);
     };
     window.addEventListener("resize", onResize);
+    cleanups.push(() => window.removeEventListener("resize", onResize));
     onResize();
+
+    // Stato e comandi per i test e per il bot (tests/calcio11-fx.cjs)
+    Object.defineProperties(M, Object.getOwnPropertyDescriptors({
+      ball, teamA, teamB, camera, sparks, advance, step, impact, input: inputStick,
+      act: { pass: doPass, filt: doThroughPass, tack: doTackle, switch: switchActivePlayer, sprint: (v) => { isSprinting = !!v; }, shoot: (v) => { shootCharge = v; releaseShoot(); } },
+      reset: resetPositions,
+      get active() { return activeAIdx; }, set active(v) { activeAIdx = v; },
+      get score() { return [scoreA, scoreB]; },
+      get time() { return matchTime; }, set time(v) { matchTime = v; },
+      get goalT() { return goalT; }, get simT() { return simT; }
+    }));
 
     M.animId = requestAnimationFrame(loop);
   }
@@ -1703,6 +1835,15 @@
             <b>${cm.label} · ${cm.title.split("(")[0].trim()}</b>
             <span>${cm.title.includes("(") ? cm.title.split("(")[1].replace(")", "") : ""}</span>
           </div>
+        `).join("")}
+      </div>
+
+      <div class="c11Sec"><span>💥 Effetti d'impatto</span></div>
+      <div style="display:flex;gap:6px;margin:6px 0">
+        ${[2, 1, 0].map((v) => `
+          <button type="button" class="chip ${rec.fx === v ? "on" : ""}" data-fx="${v}" style="flex:1;min-height:36px;border-radius:8px;border:1px solid #334155;background:${rec.fx === v ? "#0284c7" : "#1e293b"};color:#fff;font:800 12px system-ui;cursor:pointer">
+            ${["🚫", "🌙", "💥"][v]} ${FX_NAMES[v]}
+          </button>
         `).join("")}
       </div>
 
@@ -1768,6 +1909,11 @@
       };
     });
 
+    // Effetti d'impatto
+    body.querySelectorAll("[data-fx]").forEach((el) => {
+      el.onclick = () => { setFx(+el.dataset.fx); open(); };
+    });
+
     // Selettori Durata
     body.querySelectorAll("[data-dur]").forEach((el) => {
       el.onclick = () => {
@@ -1804,7 +1950,13 @@
   window.__calcio11_3d = {
     open,
     startMatch,
-    load: loadRec
+    load: loadRec,
+    save: saveRec,
+    close,
+    state: () => M,
+    setFx,
+    fx: () => loadRec().fx,
+    fxName: () => FX_NAMES[loadRec().fx]
   };
 
   console.log("✓ Modulo Calcio a 11 3D caricato con successo");
