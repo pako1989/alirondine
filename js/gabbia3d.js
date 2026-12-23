@@ -126,6 +126,7 @@
       cam: r.cam === "terza" ? "terza" : "tribuna",
       fmt: r.fmt === 7 ? 7 : 3,
       q: r.q === "low" ? "low" : "hi",
+      fx: r.fx === 0 || r.fx === 1 || r.fx === 2 ? r.fx : (safe(() => matchMedia("(prefers-reduced-motion: reduce)").matches, false) ? 1 : 2), // Effetti d'impatto: 0 spenti, 1 ridotti, 2 pieni
       played: r.played | 0,
       wins: r.wins | 0,
       goals: r.goals | 0,
@@ -162,6 +163,16 @@
     PW = 22 * FK; PD = 14 * FK; HX = PW / 2; HZ = PD / 2;
     GW = n === 7 ? 5.8 : 4.6;
   }
+
+  // Smorzamento indipendente dai fotogrammi: stessa resa a 30, 60 o 144 fps
+  const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
+  const FX_NAMES = ["Spenti", "Ridotti", "Pieni"];
+  // Impatto per importanza dell'evento: t = scossa (0..1), stop = fermo immagine in secondi, n = scintille, fov = zoom in gradi
+  const FX_TIERS = {
+    small: { t: 0.16, stop: 0, n: 6, fov: 0 },
+    medium: { t: 0.4, stop: 0.05, n: 12, fov: 1.5 },
+    large: { t: 0.8, stop: 0.12, n: 26, fov: 5 },
+  };
 
   let OV = null, BACK = null, G = null, FAST = false;
   let keyCleanup = null, resizeCleanup = null;
@@ -411,6 +422,9 @@
       <button type="button" class="g3dCamOpt${rec.cam === "terza" ? " active" : ""}" data-cam="terza">🏃 Terza Persona</button>
     </div>`;
 
+    h += `<div class="sec"><span>Effetti d'impatto</span><span>Scosse, fermo immagine</span></div>`;
+    h += `<div class="g3dCamRow">${[2, 1, 0].map((v) => `<button type="button" class="g3dCamOpt${rec.fx === v ? " active" : ""}" data-fx="${v}">${["🚫", "🌙", "💥"][v]} ${FX_NAMES[v]}</button>`).join("")}</div>`;
+
     const cupRound = rec.cupRun ? CUP_ROUNDS[rec.cupRun.round] : CUP_ROUNDS[0];
     h += `<div class="sec"><span>Modalità · ${NP === 7 ? "2:30 o 5 Gol" : "90s o 3 Gol"} (Golden Goal)</span></div>`;
     h += `<div class="g3dModes">
@@ -460,6 +474,9 @@
     });
     body.querySelectorAll("[data-q]").forEach((b) => {
       b.onclick = () => { const r2 = load(); r2.q = b.dataset.q === "low" ? "low" : "hi"; save(r2); open(); };
+    });
+    body.querySelectorAll("[data-fx]").forEach((b) => {
+      b.onclick = () => { setFx(+b.dataset.fx); open(); };
     });
     body.querySelectorAll("[data-cam]").forEach((b) => {
       b.onclick = () => {
@@ -1084,6 +1101,7 @@
       sock.position.y = -0.33;
       piv.add(sock);
       const boot = new THREE.Mesh(new THREE.BoxGeometry(0.185, 0.13, 0.31), matBoots);
+      if (!IS_SW_GL && FK === 1) sock.castShadow = boot.castShadow = true; // ombra intera del corpo solo nel 3v3
       boot.position.set(0, -0.46, 0.055);
       piv.add(boot);
       return piv;
@@ -1426,6 +1444,9 @@
       diveZ: 0,
       slowT: 0,
       actPulse: 0,
+      popT: 0,
+      diveDir: 1,
+      viewFacing: null,
       phase: slotIdx * 1.7,
       mesh,
     };
@@ -1505,7 +1526,7 @@
     renderer.toneMappingExposure = 1.14;
     renderer.setPixelRatio(IS_SW_GL || LOWQ ? 1 : Math.min(window.devicePixelRatio || 1, NP === 7 ? 1.5 : 2));
     renderer.shadowMap.enabled = !IS_SW_GL && !LOWQ;
-    if (!IS_SW_GL && !LOWQ) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    if (!IS_SW_GL && !LOWQ) renderer.shadowMap.type = THREE.PCFShadowMap;
 
     const maxAniso = safe(() => Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1), 1);
 
@@ -1520,10 +1541,10 @@
     _vTarget = new THREE.Vector3();
     _vLook = new THREE.Vector3();
 
-    const hemi = new THREE.HemisphereLight(ar.hemiSky, ar.hemiGnd, 0.78);
+    const hemi = new THREE.HemisphereLight(ar.hemiSky, ar.hemiGnd, 0.9);
     scene.add(hemi);
 
-    const dirLight = new THREE.DirectionalLight(ar.sun, 1.42);
+    const dirLight = new THREE.DirectionalLight(ar.sun, 2.3);
     dirLight.position.set(9, 17, 11);
     dirLight.position.set(9 * FK, 17 * FK, 11 * FK);
     if (!IS_SW_GL && !LOWQ) {
@@ -1647,9 +1668,12 @@
       new THREE.SphereGeometry(ballRadius, 20, 16),
       new THREE.MeshStandardMaterial({ map: ballTex, roughness: 0.34, metalness: 0.12 })
     );
-    ballMesh.position.set(0, ballRadius, 0);
     if (!IS_SW_GL && !LOWQ) ballMesh.castShadow = true;
-    scene.add(ballMesh);
+    // il supporto si orienta lungo la corsa e si deforma, il pallone dentro rotola
+    const ballRig = new THREE.Group();
+    ballRig.position.set(0, ballRadius, 0);
+    ballRig.add(ballMesh);
+    scene.add(ballRig);
 
     const ballShadow = new THREE.Mesh(
       new THREE.PlaneGeometry(0.92, 0.92),
@@ -1685,9 +1709,8 @@
     // Particelle scintille sponda / Super / pali (pool pre-allocato zero GC)
     const sparkPool = [];
     const sparkGeo = new THREE.OctahedronGeometry(0.11, 0);
-    const sparkMat = new THREE.MeshBasicMaterial({ color: ar.rail });
-    for (let i = 0; i < 22; i++) {
-      const m = new THREE.Mesh(sparkGeo, sparkMat);
+    for (let i = 0; i < 44; i++) {
+      const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: ar.rail })); // colore proprio: due raffiche insieme non si ricolorano
       m.visible = false;
       scene.add(m);
       sparkPool.push({ m, vx: 0, vy: 0, vz: 0, life: 0 });
@@ -1737,8 +1760,6 @@
     }
     oppTeam.forEach((p) => scene.add(p.mesh.grp));
 
-    const clock = new THREE.Clock();
-
     G = {
       mode: opts.mode || "quick",
       round: opts.round || 0,
@@ -1750,7 +1771,8 @@
       camera,
       renderer,
       envRT,
-      clock,
+      cam: { pos: new THREE.Vector3(), look: new THREE.Vector3(), lead: 0 },
+      fx: { lvl: rec.fx, trauma: 0, t: 0, stop: 0, fov: 0, squash: 0, spin: new THREE.Quaternion(), q1: new THREE.Quaternion(), q2: new THREE.Quaternion(), v1: new THREE.Vector3(), v2: new THREE.Vector3() },
       textures: [pitchTex, ballTex, shadowTex, netTexLeft, netTexRight, cageGlassTex].concat(extraTextures),
       railMat,
       glassMat,
@@ -1758,6 +1780,7 @@
       goalRight,
       arenaProps,
       ballMesh,
+      ballRig,
       ballShadow,
       superAura,
       superAuraMat,
@@ -1768,6 +1791,7 @@
       trailCursor: 0,
       trailTick: 0,
       sparkPool,
+      sparkCursor: 0,
       myTeam,
       oppTeam,
       all: myTeam.concat(oppTeam),
@@ -1806,7 +1830,9 @@
       superPct: 25,
       wallFlash: 0,
       goalFreeze: 0,
-      camShake: 0,
+      goalSide: null,
+      pendingKick: null,
+      pendingEnd: false,
       camSnap: true,
       animTime: 0,
       paused: false,
@@ -1865,14 +1891,15 @@
         }
       : (cb) => { G.raf = requestAnimationFrame(cb); };
 
+    let last = performance.now();
     function frame() {
       if (!G || G.dead) return;
-      const dt = Math.min(G.clock.getDelta(), 0.05);
-      if (!G.paused && !G.over) stepSim(dt);
-      render3D();
+      const now = performance.now();
+      const dt = clamp((now - last) / 1000, 0, 0.05);
+      last = now;
+      advance(dt);
       if (G && !G.dead && !G.over) afterDraw(frame);
     }
-    G.clock.start();
     G.raf = requestAnimationFrame(frame);
   }
 
@@ -1894,18 +1921,55 @@
     G.bannerTimer = dur || 1.6;
   }
 
-  function spawnSparks(x, y, z, colHex) {
+  // Un fotogramma di gioco: durante il fermo immagine la partita rallenta, scossa e telecamera restano in tempo reale
+  function advance(dt) {
+    if (!G || G.dead) return;
+    if (!G.paused && !G.over) {
+      const f = G.fx;
+      const slow = f.stop > 0;
+      if (slow) f.stop = Math.max(0, f.stop - dt);
+      stepSim(slow ? dt * 0.05 : dt);
+    }
+    render3D(dt);
+  }
+
+  // Unica porta per gli impatti: stesso evento, stesso peso. Le scosse si sommano, i fermi immagine no (vince il più lungo)
+  function impact(tier, x, y, z, colHex, mul) {
     if (!G) return;
-    G.sparkPool.forEach((sp, i) => {
+    const T = FX_TIERS[tier], f = G.fx, k = mul === undefined ? 1 : mul;
+    spawnSparks(x, y, z, colHex, Math.round(T.n * (f.lvl ? 1 : 0.6)));
+    if (!f.lvl) return;
+    f.trauma = Math.min(1, f.trauma + T.t * k);
+    if (f.lvl < 2) return;
+    f.stop = Math.max(f.stop, T.stop);
+    f.fov = Math.max(f.fov, T.fov * k);
+  }
+
+  function setFx(v) {
+    const r2 = load();
+    r2.fx = clamp(v | 0, 0, 2);
+    save(r2);
+    if (G) G.fx.lvl = r2.fx;
+    safe(() => window.showFeatureCutIn && window.showFeatureCutIn("EFFETTI D'IMPATTO", "Gabbia 3D: " + FX_NAMES[r2.fx], "💥"), 0);
+    return r2.fx;
+  }
+
+  function spawnSparks(x, y, z, colHex, count) {
+    if (!G) return;
+    const n = Math.min(count || 8, G.sparkPool.length);
+    for (let i = 0; i < n; i++) {
+      const sp = G.sparkPool[G.sparkCursor];
+      G.sparkCursor = (G.sparkCursor + 1) % G.sparkPool.length;
       sp.m.position.set(x, y, z);
       sp.m.material.color.setHex(colHex || G.ar.rail);
-      const a = (i / G.sparkPool.length) * Math.PI * 2;
+      const a = (i / n) * Math.PI * 2;
       sp.vx = Math.cos(a) * (2.4 + (i % 3));
       sp.vy = 1.7 + (i % 4) * 0.85;
       sp.vz = Math.sin(a) * (2.4 + (i % 3));
       sp.life = 0.44;
+      sp.m.scale.setScalar(1);
       sp.m.visible = true;
-    });
+    }
   }
 
   function spawnShock(x, z, colHex) {
@@ -2131,6 +2195,9 @@
     return { x: ix, z: iz };
   }
 
+  // Palla in rete: si guarda il gol, poi si riparte dal centro
+  const inGoalBeat = () => !!(G && G.goalSide && G.goalFreeze > 0);
+
   function releaseBall(actor, vx, vy, vz, superFx, superCol, trailCol) {
     const b = G.ball;
     b.owner = null;
@@ -2150,6 +2217,7 @@
     b.superAge = 0;
     actor.kickT = 0.3;
     actor.actPulse = 0.34;
+    actor.popT = 0.22;
   }
 
   // Consente passaggi e tiri di prima anche quando il pallone è libero vicino ai piedi del giocatore
@@ -2181,7 +2249,7 @@
   }
 
   function doPassOrSwitch() {
-    if (!G || G.over) return;
+    if (!G || G.over || inGoalBeat()) return;
     const b = G.ball;
     const carrier = claimBallForMyAction(1.95);
     if (carrier) {
@@ -2251,7 +2319,7 @@
   }
 
   function doTackle() {
-    if (!G || G.over) return;
+    if (!G || G.over || inGoalBeat()) return;
     const b = G.ball;
     // Se abbiamo già la palla, il tasto Recupera esegue uno Scatto protetto in avanti!
     if (b.owner && b.owner.side === "m") {
@@ -2326,7 +2394,7 @@
       b.wallBounced = false;
       b.pickupLock = 0.38;
       G.superPct = Math.min(100, G.superPct + 12);
-      spawnSparks(tx, 0.42, tz, 0xffd23f);
+      impact("medium", tx, 0.42, tz, 0xffd23f, 0.8);
       spawnShock(tx, tz, 0x34d399);
       showBanner("🛡️ PALLA RECUPERATA!", `${me.name} vince il contrasto!`, me.id, 1.05);
       sfx("kick");
@@ -2360,7 +2428,7 @@
   }
 
   function doShootOrTackle(power) {
-    if (!G || G.over) return;
+    if (!G || G.over || inGoalBeat()) return;
     if (G.noShootUntil && performance.now() < G.noShootUntil && G.ball.owner && G.ball.owner.side === "m") return; // niente tiro a catena dopo recupero
     const shooter = claimBallForMyAction(1.5);
     if (shooter) {
@@ -2375,9 +2443,9 @@
       const d = hypot(dx, dz) || 1;
       const spd = shooter.shotPow * (charged ? 0.82 + 0.42 * power + (perfect ? 0.06 : 0) : 1);
       shooter.facing = Math.atan2(dz, dx);
-      if (perfect) { showBanner("🎯 TIRO PERFETTO!", `${shooter.name} carica al punto giusto`, shooter.id, 0.9); G.camShake = Math.max(G.camShake, 0.22); }
+      if (perfect) { showBanner("🎯 TIRO PERFETTO!", `${shooter.name} carica al punto giusto`, shooter.id, 0.9); }
       releaseBall(shooter, (dx / d) * spd, (charged ? 1.6 + power * 1.2 : 2.1) + Math.random() * 0.8, (dz / d) * spd, null, 0, perfect ? 0xffd23f : 0xfb7185);
-      spawnSparks(shooter.x + 0.3, 0.36, shooter.z, 0xfb7185);
+      impact(perfect ? "medium" : "small", shooter.x + 0.3, 0.36, shooter.z, perfect ? 0xffd23f : 0xfb7185);
       spawnShock(shooter.x, shooter.z, 0xfb7185);
       G.superPct = Math.min(100, G.superPct + 12);
       sfx("kick");
@@ -2388,7 +2456,7 @@
   }
 
   function doSuperShot() {
-    if (!G || G.over) return;
+    if (!G || G.over || inGoalBeat()) return;
     if (G.superPct < 100) {
       const sb = OV && OV.querySelector("#g3dSuperBtn");
       if (sb) {
@@ -2426,9 +2494,8 @@
 
     shooter.facing = Math.atan2(dz, dx);
     releaseBall(shooter, (dx / d) * spd, 2.7, (dz / d) * spd, sup.fx, colHex, colHex);
-    spawnSparks(shooter.x, 0.7, shooter.z, colHex);
+    impact("large", shooter.x, 0.7, shooter.z, colHex, 0.85);
     spawnShock(shooter.x, shooter.z, colHex);
-    G.camShake = 0.26;
     if (sup.fx === "ice") {
       G.oppTeam.forEach((foe) => { if (!foe.isGk) foe.slowT = 2.0; });
     }
@@ -2451,6 +2518,8 @@
       p.diveT = 0;
       p.slowT = 0;
       p.actPulse = 0;
+      p.popT = 0;
+      p.viewFacing = null;
     });
     const fwd = (team, sgn) => team.filter((q) => !q.isGk).sort((a, c) => sgn * (c.homeX - a.homeX))[0];
     const starter = concededSide === "o" ? fwd(G.oppTeam, -1) : fwd(G.myTeam, 1);
@@ -2480,29 +2549,60 @@
       G.score[0]++;
       G.superPct = Math.min(100, G.superPct + 15);
       if (G.goalRight) G.goalRight.pulse = 1;
-      G.camShake = 0.38;
       sfx("goal");
-      spawnSparks(HX - 0.3, 1.2, b.z, 0xffd23f);
+      impact("large", HX - 0.3, 1.2, b.z, 0xffd23f);
       spawnShock(HX - 0.25, b.z, 0xffd23f);
       showBanner("⚽ GOOOL DEI SOGNI!", `${G.score[0]} – ${G.score[1]} · Gabbia in delirio!`, G.myTeam[G.ctrlIdx].id, 1.8);
     } else {
       G.score[1]++;
       G.superPct = Math.min(100, G.superPct + 25);
       if (G.goalLeft) G.goalLeft.pulse = 1;
-      G.camShake = 0.32;
       sfx("kick");
-      spawnSparks(-HX + 0.3, 1.2, b.z, 0xfb7185);
+      impact("large", -HX + 0.3, 1.2, b.z, 0xfb7185, 0.7);
       spawnShock(-HX + 0.25, b.z, 0xfb7185);
       showBanner(`⚽ Gol di ${G.opp.name}`, `${G.score[0]} – ${G.score[1]} · Riparti subito!`, null, 1.6);
     }
     updateHud();
 
-    if (G.goldenGoal || G.score[0] >= G.winGoals || G.score[1] >= G.winGoals) {
-      finishMatch();
+    const ended = G.goldenGoal || G.score[0] >= G.winGoals || G.score[1] >= G.winGoals;
+    const next = scoringSide === "m" ? "o" : "m";
+    if (FAST) {
+      if (ended) { finishMatch(); return; }
+      G.goalFreeze = 0.05;
+      kickoff(next);
       return;
     }
-    G.goalFreeze = FAST ? 0.05 : 1.05;
-    kickoff(scoringSide === "m" ? "o" : "m");
+    // la palla resta in rete e la telecamera va sulla porta; calcio d'inizio (o fischio finale) solo dopo
+    b.owner = null;
+    b.superFx = null;
+    G.goalSide = scoringSide;
+    G.pendingKick = next;
+    G.pendingEnd = ended;
+    G.goalFreeze = ended ? 1.7 : 1.3;
+    if (G.camMode === "terza" && scoringSide === "o") G.camSnap = true;
+  }
+
+  function stepGoalBeat(dt) {
+    const b = G.ball, sx = G.goalSide === "m" ? 1 : -1;
+    const back = HX + GD * 0.72, side = GW / 2 - b.r;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.z += b.vz * dt;
+    b.vy -= 12.5 * dt;
+    if (sx * b.x > back) { b.x = sx * back; b.vx *= -0.12; b.vz *= 0.3; } // la rete assorbe
+    if (sx * b.x < HX + b.r) b.x = sx * (HX + b.r);
+    if (Math.abs(b.z) > side) { b.z = clamp(b.z, -side, side); b.vz *= -0.2; }
+    if (b.y > GH - b.r) { b.y = GH - b.r; b.vy = Math.min(0, b.vy); }
+    if (b.y < b.r) { b.y = b.r; b.vy = b.vy < -1.2 ? -b.vy * 0.45 : 0; const k = Math.pow(0.12, dt); b.vx *= k; b.vz *= k; }
+    const k = Math.exp(-5 * dt);
+    G.all.forEach((p) => {
+      p.vx *= k;
+      p.vz *= k;
+      p.x = clamp(p.x + p.vx * dt, -HX + 0.65, HX - 0.65);
+      p.z = clamp(p.z + p.vz * dt, -HZ + 0.65, HZ - 0.65);
+      p.phase += hypot(p.vx, p.vz) * dt * 2.2;
+      ["kickT", "diveT", "tackleT", "actPulse", "popT"].forEach((t) => { if (p[t] > 0) p[t] = Math.max(0, p[t] - dt); });
+    });
   }
 
   function stepActorAI(p, dt) {
@@ -2654,7 +2754,6 @@
     if (!G || G.over) return;
 
     G.animTime += dt;
-    if (G.camShake > 0) G.camShake = Math.max(0, G.camShake - dt * 1.65);
 
     if (G.bannerTimer > 0) {
       G.bannerTimer -= dt;
@@ -2703,13 +2802,22 @@
         sp.m.position.y = Math.max(0.05, sp.m.position.y + sp.vy * dt);
         sp.m.position.z += sp.vz * dt;
         sp.vy -= 9.8 * dt;
+        sp.m.scale.setScalar(clamp(sp.life / 0.3, 0.05, 1));
         if (sp.life <= 0) sp.m.visible = false;
       }
     });
 
     if (G.goalFreeze > 0) {
       G.goalFreeze -= dt;
+      if (G.goalSide) stepGoalBeat(dt);
       return;
+    }
+    if (G.goalSide) {
+      const next = G.pendingKick;
+      G.goalSide = G.pendingKick = null;
+      if (G.pendingEnd) { G.pendingEnd = false; finishMatch(); return; }
+      if (!G.ball.owner) kickoff(next);
+      if (G.camMode === "terza") G.camSnap = true;
     }
 
     // Timer partita + Golden Goal in caso di parità allo scadere
@@ -2761,6 +2869,7 @@
       if (p.diveT > 0) p.diveT = Math.max(0, p.diveT - dt);
       if (p.slowT > 0) p.slowT = Math.max(0, p.slowT - dt);
       if (p.actPulse > 0) p.actPulse = Math.max(0, p.actPulse - dt);
+      if (p.popT > 0) p.popT = Math.max(0, p.popT - dt);
 
       const slowMul = p.slowT > 0 ? 0.52 : 1.0;
 
@@ -2883,7 +2992,8 @@
         b.vz = Math.abs(b.vz) * G.ar.bounce;
         b.wallBounced = true;
         G.wallFlash = 1;
-        spawnSparks(b.x, b.y, -HZ + 0.1, G.ar.rail);
+        impact("small", b.x, b.y, -HZ + 0.1, G.ar.rail, clamp(hypot(b.vx, b.vz) / 16, 0, 1));
+        G.fx.squash = 1;
         spawnShock(b.x, -HZ + 0.25, G.ar.rail);
         sfx("wall");
       } else if (b.z > HZ - b.r) {
@@ -2891,7 +3001,8 @@
         b.vz = -Math.abs(b.vz) * G.ar.bounce;
         b.wallBounced = true;
         G.wallFlash = 1;
-        spawnSparks(b.x, b.y, HZ - 0.1, G.ar.rail);
+        impact("small", b.x, b.y, HZ - 0.1, G.ar.rail, clamp(hypot(b.vx, b.vz) / 16, 0, 1));
+        G.fx.squash = 1;
         spawnShock(b.x, HZ - 0.25, G.ar.rail);
         sfx("wall");
       }
@@ -2908,8 +3019,8 @@
         b.vx = -Math.abs(b.vx) * G.ar.bounce;
         b.wallBounced = true;
         G.wallFlash = 1;
-        if (hitWoodwork) G.camShake = 0.22;
-        spawnSparks(HX - 0.1, b.y, b.z, hitWoodwork ? 0xffffff : G.ar.rail);
+        impact(hitWoodwork ? "medium" : "small", HX - 0.1, b.y, b.z, hitWoodwork ? 0xffffff : G.ar.rail, clamp(hypot(b.vx, b.vz) / 16, 0, 1));
+        G.fx.squash = 1;
         spawnShock(HX - 0.2, b.z, hitWoodwork ? 0xffffff : G.ar.rail);
         sfx("wall");
       } else if (b.x < -HX + b.r) {
@@ -2922,8 +3033,8 @@
         b.vx = Math.abs(b.vx) * G.ar.bounce;
         b.wallBounced = true;
         G.wallFlash = 1;
-        if (hitWoodwork) G.camShake = 0.22;
-        spawnSparks(-HX + 0.1, b.y, b.z, hitWoodwork ? 0xffffff : G.ar.rail);
+        impact(hitWoodwork ? "medium" : "small", -HX + 0.1, b.y, b.z, hitWoodwork ? 0xffffff : G.ar.rail, clamp(hypot(b.vx, b.vz) / 16, 0, 1));
+        G.fx.squash = 1;
         spawnShock(-HX + 0.2, b.z, hitWoodwork ? 0xffffff : G.ar.rail);
         sfx("wall");
       }
@@ -2945,6 +3056,7 @@
           if (fastSuper && p.isGk && Math.random() < 0.68) {
             // I Super tiri piegano spesso le mani al portiere!
             p.diveT = 0.35;
+            p.diveDir = b.z >= p.z ? 1 : -1;
             continue;
           }
           if (p.side === "m" && b.wallBounced && b.lastSide === "m") {
@@ -2952,6 +3064,8 @@
             showBanner("⚡ UNO-DUE DI SPONDA!", "+24% Energia Super · Grande intesa!", p.id, 1.35);
             sfx("wall");
           }
+          if (p.isGk && p.side !== b.lastSide && hypot(b.vx, b.vz) > 11) impact("medium", b.x, b.y, b.z, 0xffffff, 0.8); // parata su tiro forte
+          if (p.isGk) p.diveDir = b.z >= p.z ? 1 : -1;
           b.owner = p;
           b.lastSide = p.side;
           b.lastActor = p;
@@ -3022,26 +3136,39 @@
     }
   }
 
-  function render3D() {
+  function render3D(dtReal) {
     if (!G || G.dead) return;
     const b = G.ball;
     const tNow = G.animTime || 0;
+    const dt = clamp(typeof dtReal === "number" ? dtReal : 1 / 60, 0, 0.05);
+    const fx = G.fx;
 
     // Aggiorna pose 3D di tutti gli atleti + cursore oro sul campione attivo
     G.all.forEach((p) => {
       const m = p.mesh;
       m.grp.position.set(p.x, 0, p.z);
-      m.grp.rotation.y = -p.facing + Math.PI / 2;
+      if (p.viewFacing === null || G.camSnap) p.viewFacing = p.facing;
+      else {
+        const da = p.facing - p.viewFacing;
+        p.viewFacing += Math.atan2(Math.sin(da), Math.cos(da)) * damp(20, dt); // gira il corpo per la via più corta, senza scatti
+      }
+      m.grp.rotation.y = -p.viewFacing + Math.PI / 2;
 
       const v = hypot(p.vx, p.vz);
       const sw = v > 0.25 ? Math.sin(p.phase) * 0.55 : 0;
       m.legL.rotation.x = sw;
-      m.legR.rotation.x = -sw + (p.kickT > 0 ? -0.95 : 0);
+      const kk = p.kickT > 0 ? p.kickT / 0.3 : 0;
+      const wind = G.chg >= 0 && b.owner === p ? Math.min(1, G.chg / 0.9) : 0; // caricamento: gamba indietro, busto raccolto
+      m.legR.rotation.x = -sw * (1 - Math.max(kk, wind)) - 1.3 * kk * kk * (3 - 2 * kk) + 0.85 * wind;
       m.armL.rotation.x = -sw * 0.7;
       m.armR.rotation.x = sw * 0.7;
       m.bodyRoot.position.y = v > 0.25 ? Math.abs(Math.cos(p.phase)) * 0.05 : 0;
-      m.bodyRoot.rotation.x = p.tackleT > 0 ? 0.56 : 0;
-      m.bodyRoot.rotation.z = p.diveT > 0 ? 0.65 : 0;
+      m.bodyRoot.rotation.x = p.tackleT > 0 ? 0.56 : -0.16 * kk + 0.14 * wind;
+      m.bodyRoot.rotation.z = p.diveT > 0 ? 0.65 * (p.diveDir || 1) * (p.side === "m" ? 1 : -1) : 0;
+      if (fx.lvl && p.popT > 0) { // schiaccia e rilascia: solo il corpo visibile, mai la collisione
+        const u = 1 - p.popT / 0.22, v1 = u - 1, e = 1 - (1 + 2.70158 * v1 * v1 * v1 + 1.70158 * v1 * v1);
+        m.bodyRoot.scale.set(1 + 0.12 * e, 1 - 0.18 * e, 1 + 0.12 * e);
+      } else m.bodyRoot.scale.set(1, 1, 1);
       const celeb = (G.moodUntil || 0) > tNow, win = celeb && G.moodSide === p.side;
       if (m.setMood) m.setMood(celeb ? (win ? "happy" : "sad") : p.tackleT > 0 || p.kickT > 0 ? "shout" : "flat");
       if (win) { m.armL.rotation.x = -2.7 + Math.sin(tNow * 12 + p.phase) * 0.25; m.armR.rotation.x = -2.7 - Math.sin(tNow * 12 + p.phase) * 0.25; m.bodyRoot.position.y = Math.abs(Math.sin(tNow * 8 + p.phase)) * 0.18; }
@@ -3079,9 +3206,19 @@
     // Pallone (con effetto sparizione intermittente per Super "vanish")
     const vanishHide = b.superFx === "vanish" && Math.sin(b.superAge * 28) > 0.2;
     G.ballMesh.visible = !vanishHide;
-    G.ballMesh.position.set(b.x, b.y, b.z);
-    G.ballMesh.rotation.z -= b.vx * 0.05;
-    G.ballMesh.rotation.x += b.vz * 0.05;
+    G.ballRig.position.set(b.x, b.y, b.z);
+    const bSpd = hypot(b.vx, b.vz);
+    const simDt = G.paused || G.over ? 0 : fx.stop > 0 ? dt * 0.05 : dt;
+    if (bSpd > 0.05) {
+      fx.v1.set(b.vz / bSpd, 0, -b.vx / bSpd); // asse di rotolamento
+      fx.spin.premultiply(fx.q1.setFromAxisAngle(fx.v1, (bSpd * simDt) / b.r));
+      fx.q2.setFromUnitVectors(fx.v1.set(1, 0, 0), fx.v2.set(b.vx, b.owner ? 0 : b.vy, b.vz).normalize());
+    }
+    G.ballRig.quaternion.copy(fx.q2);
+    G.ballMesh.quaternion.copy(fx.q1.copy(fx.q2).invert()).multiply(fx.spin);
+    fx.squash = Math.max(0, fx.squash - simDt * 9);
+    const def = !fx.lvl || b.owner ? 0 : clamp((bSpd - 11) * 0.03, 0, 0.3) * (1 - fx.squash) - 0.3 * fx.squash; // allungato in corsa, schiacciato sul rimbalzo
+    G.ballRig.scale.set(1 + def, 1 - def * 0.45, 1 - def * 0.45);
     G.ballShadow.position.set(b.x, 0.016, b.z);
     const shScale = clamp(1 - (b.y - b.r) * 0.18, 0.45, 1);
     G.ballShadow.scale.setScalar(shScale);
@@ -3095,26 +3232,46 @@
       G.superAuraMat.opacity = 0;
     }
 
-    // Telecamera dinamica (Tribuna ampia con entrambe le porte 3D ben inquadrate fin dal calcio d'inizio, o Terza Persona immersiva)
+    // Telecamera: posizione e sguardo smorzati a tempo, anticipo sulla corsa della palla, primo piano sulla porta dopo il gol
     const me = G.myTeam[G.ctrlIdx];
-    if (G.camMode === "terza" && me) {
-      _vTarget.set(clamp(me.x - 6.0, -HX - 5.2, HX - 4.8), 4.5 * (FK > 1 ? 1.15 : 1), clamp(me.z * 0.85, -HZ - 1.5, HZ + 1.5));
+    const cam = G.cam;
+    const wide = FK > 1;
+    if (G.goalSide && (G.camMode === "terza" || fx.lvl === 2)) {
+      const sx = G.goalSide === "m" ? 1 : -1;
+      _vTarget.set(sx * HX * 0.5, 6.4 * (wide ? 1.15 : 1), HZ + 4.2);
+      _vLook.set(sx * (HX + 0.4), 0.9, b.z * 0.5);
+    } else if (G.camMode === "terza" && me) {
+      _vTarget.set(clamp(me.x - 6.0, -HX - 5.2, HX - 4.8), 4.5 * (wide ? 1.15 : 1), clamp(me.z * 0.85, -HZ - 1.5, HZ + 1.5));
       _vLook.set(clamp((me.x + b.x) * 0.5 + 3.6, -6 * FK, HX + 1.2), 1.0, (me.z + b.z) * 0.45);
     } else {
-      _vTarget.set(clamp(b.x * 0.5, -4.4 * FK, 4.4 * FK), 12.6 * (FK > 1 ? 1.6 : 1), (17.8 + clamp(b.z * 0.2, -1.8, 1.8)) * (FK > 1 ? 1.48 : 1));
-      _vLook.set(b.x * (FK > 1 ? 0.55 : 0.4), 0.55, b.z * 0.3);
-    }
-    if (G.camShake > 0) {
-      _vTarget.x += Math.sin(tNow * 47) * G.camShake * 0.45;
-      _vTarget.y += Math.cos(tNow * 53) * G.camShake * 0.32;
+      cam.lead += (clamp(b.vx * 0.14, -1.8, 1.8) - cam.lead) * damp(3, dt);
+      _vTarget.set(clamp(b.x * 0.5 + cam.lead, -4.4 * FK, 4.4 * FK), 12.6 * (wide ? 1.6 : 1), (17.8 + clamp(b.z * 0.2, -1.8, 1.8)) * (wide ? 1.48 : 1));
+      _vLook.set(b.x * (wide ? 0.55 : 0.4) + cam.lead * 0.5, 0.55, b.z * 0.3);
     }
     if (G.camSnap) {
-      G.camera.position.copy(_vTarget);
+      cam.pos.copy(_vTarget);
+      cam.look.copy(_vLook);
       G.camSnap = false;
     } else {
-      G.camera.position.lerp(_vTarget, 0.16);
+      cam.pos.lerp(_vTarget, damp(G.goalSide ? 5 : 10, dt));
+      cam.look.lerp(_vLook, damp(G.goalSide ? 6 : 12, dt));
     }
-    G.camera.lookAt(_vLook);
+    G.camera.position.copy(cam.pos);
+    G.camera.lookAt(cam.look);
+    // Scossa per ultima, sopra l'inseguimento: trauma al quadrato, onde sommate, sempre a zero da sola
+    if (fx.trauma > 0) {
+      fx.t += dt;
+      const k = fx.trauma * fx.trauma * (fx.lvl === 2 ? 1 : fx.lvl === 1 ? 0.35 : 0), t = fx.t;
+      G.camera.translateX(k * 0.42 * FK * (0.6 * Math.sin(t * 51) + 0.4 * Math.sin(t * 83 + 2)));
+      G.camera.translateY(k * 0.34 * FK * (0.6 * Math.sin(t * 61 + 1) + 0.4 * Math.sin(t * 97)));
+      if (fx.lvl === 2) G.camera.rotateZ(k * 0.022 * Math.sin(t * 43));
+      fx.trauma = Math.max(0, fx.trauma - dt * 1.5);
+    }
+    if (fx.fov > 0) fx.fov = fx.fov < 0.03 ? 0 : fx.fov * Math.exp(-6 * dt);
+    if (G.camera.fov !== 52 - fx.fov) {
+      G.camera.fov = 52 - fx.fov;
+      G.camera.updateProjectionMatrix();
+    }
 
     G.renderer.render(G.scene, G.camera);
   }
@@ -3215,8 +3372,9 @@
 
   function tick(dtOverride) {
     if (!G) return;
-    stepSim(typeof dtOverride === "number" ? dtOverride : 1 / 30);
-    render3D();
+    const dt = typeof dtOverride === "number" ? dtOverride : 1 / 30;
+    stepSim(dt);
+    render3D(dt);
   }
 
   function pause(p) {
@@ -3228,6 +3386,10 @@
     close,
     startMatch,
     tick,
+    advance,
+    fx: () => load().fx,
+    fxName: () => FX_NAMES[load().fx],
+    setFx,
     step: (dt) => stepSim(dt),
     pause,
     doPassOrSwitch,
