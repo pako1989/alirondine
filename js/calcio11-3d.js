@@ -313,6 +313,14 @@
     }, 0);
   }
 
+  // Coppa a eliminazione diretta: si vince e si passa, pareggio = si rigioca, sconfitta = si riparte
+  const CUP = [{ id: "gabbiani", label: "Quarti di finale" }, { id: "ciabatta", label: "Semifinale" }, { id: "faro", label: "Finale" }];
+  const cupRound = (r) => clamp(r.cupRun ? r.cupRun.round | 0 : 0, 0, CUP.length - 1);
+  function startCup() {
+    const r = loadRec();
+    startMatch({ teamA: r.team, teamB: CUP[cupRound(r)].id, formationA: r.formation, stadiumId: "notte", duration: r.duration, cam: r.cam, isCup: true });
+  }
+
   let OV = null, BACK = null, M = null;
 
   function css() {
@@ -730,7 +738,7 @@
     let curCamIdx = CAM_MODES.findIndex((m) => m.id === (opts.cam || rec.cam));
     if (curCamIdx < 0) curCamIdx = 0;
 
-    const title = opts.isCup ? `🏆 Coppa 3D · ${esc(teamAData.name)} vs ${esc(teamBData.name)}` : `⚽ Amichevole 3D · ${esc(teamAData.name)} vs ${esc(teamBData.name)}`;
+    const title = opts.isCup ? `🏆 ${CUP[cupRound(rec)].label} · ${esc(teamAData.name)} vs ${esc(teamBData.name)}` : `⚽ Amichevole 3D · ${esc(teamAData.name)} vs ${esc(teamBData.name)}`;
     const body = shell(title, true);
 
     body.innerHTML = `
@@ -1008,6 +1016,56 @@
     showBanner("FISCHIO D'INIZIO!", `${teamAData.name} vs ${teamBData.name}`, 2200);
     sfx("whistle");
 
+    const other = (t) => (t === "A" ? "B" : "A"), side = (t) => (t === "A" ? teamA : teamB);
+    const shots = { A: 0, B: 0 }, poss = { A: 0, B: 0 };
+    let shooter = null; // chi ha calciato per ultimo: suo il gol
+
+    // Palla calciata: chi l'ha toccata non la riprende subito (un passaggio all'indietro gli tornava tra i piedi)
+    function kicked(p, team) { ball.holder = null; ball.kicker = p; ball.kickT = 0.25; ball.shotT = 0; ball.lastKick = team; ball.lastKickId = (ball.lastKickId || 0) + 1; }
+
+    // Passaggio della CPU (e rinvio dei portieri): il compagno più libero, meglio se più avanti
+    function aiPass(p) {
+      const mates = side(p.team), foes = side(other(p.team)), dir = p.team === "A" ? 1 : -1;
+      let best = null, top = -999;
+      mates.forEach((q) => {
+        if (q === p || q.idx === 0) return;
+        const d = hypot(q.x - p.x, q.z - p.z);
+        if (d < 5 || d > 34) return;
+        let free = 9;
+        foes.forEach((o) => {
+          const k = clamp(((o.x - p.x) * (q.x - p.x) + (o.z - p.z) * (q.z - p.z)) / (d * d), 0.35, 1); // libero lui e libera la linea di passaggio
+          free = Math.min(free, hypot(o.x - p.x - (q.x - p.x) * k, o.z - p.z - (q.z - p.z) * k));
+        });
+        const v = (q.x - p.x) * dir * 0.3 + free * 1.3 - d * 0.1 + Math.random() * 3;
+        if (v > top) { top = v; best = q; }
+      });
+      if (!best) best = mates[5];
+      const dx = best.x - p.x, dz = best.z - p.z, d = hypot(dx, dz) || 1, gk = p.idx === 0, spd = gk ? clamp(d * 0.036, 0.6, 1.25) : clamp(d * 0.055, 1.1, 1.75);
+      kicked(p, p.team);
+      if (gk) ball.y = 1.6; // rinvio con le mani, sopra chi gli sta davanti
+      ball.vx = dx / d * spd; ball.vz = dz / d * spd; ball.vy = gk ? 0.2 : 0.08;
+      if (p.team === "A") activeAIdx = best.idx;
+      sfx("pass");
+      return true;
+    }
+
+    // Rimessa, angolo, rinvio: la palla va alla squadra giusta, avversari a distanza
+    function restart(p, x, z, title) {
+      const team = p.team;
+      p.x = clamp(x, -HX + 0.6, HX - 0.6); p.z = clamp(z, -HZ + 0.6, HZ - 0.6); p.vx = 0; p.vz = 0;
+      p.rot = p.idx === 0 ? (team === "A" ? 0 : Math.PI) : Math.atan2(-p.z, -p.x);
+      ball.holder = p; ball.lastKick = team; ball.kickT = 0; ball.noStealT = 1.4; ball.vx = ball.vy = ball.vz = 0;
+      ball.x = p.x + Math.cos(p.rot) * 0.72; ball.z = p.z + Math.sin(p.rot) * 0.72; ball.y = BALL_R;
+      side(other(team)).forEach((o) => {
+        const d = hypot(o.x - p.x, o.z - p.z);
+        if (o.idx !== 0 && d < 6) { const a = d > 0.1 ? Math.atan2(o.z - p.z, o.x - p.x) : p.rot; o.x = clamp(p.x + Math.cos(a) * 6, -HX + 1, HX - 1); o.z = clamp(p.z + Math.sin(a) * 6, -HZ + 1, HZ - 1); }
+        o.pressTicks = 0;
+      });
+      if (team === "A") activeAIdx = p.idx;
+      showBanner(title, (team === "A" ? teamAData : teamBData).name, 1200);
+    }
+    const nearest = (team, x, z) => side(team).reduce((m, p) => (p.idx !== 0 && (!m || hypot(p.x - x, p.z - z) < hypot(m.x - x, m.z - z)) ? p : m), null);
+
     // Azioni di Gioco
     function doPass() {
       const user = teamA[activeAIdx];
@@ -1023,19 +1081,20 @@
         const dist = hypot(dx, dz);
         if (dist > 35 || dist < 2) return;
         const dot = (dx * dirX + dz * dirZ) / (dist || 1);
-        const score = dot * 10 - dist * 0.15 + (p.x > user.x ? 2 : 0);
+        let lane = 3; // linea di passaggio chiusa da un avversario: meglio un altro compagno
+        teamB.forEach((o) => { if (o.stunT > 0) return; const k = clamp(((o.x - user.x) * dx + (o.z - user.z) * dz) / (dist * dist), 0, 1); lane = Math.min(lane, hypot(o.x - user.x - dx * k, o.z - user.z - dz * k)); });
+        const score = dot * 10 - dist * 0.15 + (p.x > user.x ? 2 : 0) + lane * 2;
         if (score > maxScore) { maxScore = score; bestP = p; }
       });
 
       if (!bestP) bestP = teamA.find((p) => p !== user && p.idx !== 0);
       if (bestP) {
-        ball.holder = null;
+        kicked(user, "A");
         const dx = bestP.x - user.x, dz = bestP.z - user.z;
         const d = hypot(dx, dz);
         ball.vx = (dx / d) * 1.35;
         ball.vz = (dz / d) * 1.35;
         ball.vy = 0.08;
-        ball.lastKick = "A";
         activeAIdx = bestP.idx;
         sfx("pass");
       }
@@ -1045,27 +1104,27 @@
       const user = teamA[activeAIdx];
       if (ball.holder !== user) return;
       // Passaggio filtrante nello spazio avanti
-      ball.holder = null;
+      kicked(user, "A");
       const dx = inputStick.x !== 0 ? inputStick.x : 1;
       const dz = inputStick.z;
       const d = hypot(dx, dz) || 1;
       ball.vx = (dx / d) * 1.75;
       ball.vz = (dz / d) * 1.75;
       ball.vy = 0.12;
-      ball.lastKick = "A";
       sfx("pass");
     }
 
     function releaseShoot() {
       const user = teamA[activeAIdx];
       if (ball.holder !== user) return;
-      ball.holder = null;
+      kicked(user, "A");
+      shooter = user; shots.A++; ball.shotT = 0.9;
       const power = clamp(shootCharge, 0.3, 1.0);
       // Mira verso la porta avversaria (HX, 0) con leggera deviazione Z data dal joystick
       // 2026-11-07: tiri non più centrali. Joystick su/giù = angolo scelto; fermo = angolo opposto al portiere. Poca forza = più errore. L'altezza è calcolata perché la palla arrivi in porta (prima saliva troppo e finiva sopra la traversa).
       const gk = teamB[0], moving = Math.abs(inputStick.z) > 0.25;
-      const side = moving ? Math.sign(inputStick.z) : (gk.z > 0 ? -1 : 1);
-      let targetZ = side * GW * 0.38 + (Math.random() - 0.5) * GW * 0.12;
+      const sideZ = moving ? Math.sign(inputStick.z) : (gk.z > 0 ? -1 : 1);
+      let targetZ = sideZ * GW * 0.38 + (Math.random() - 0.5) * GW * 0.12;
       if (power < 0.65) targetZ += (Math.random() - 0.5) * (0.65 - power) * GW * 1.6;
       const dx = HX - user.x;
       const dz = targetZ - user.z;
@@ -1075,8 +1134,6 @@
       ball.vz = (dz / d) * spd;
       const tf = Math.max(3, Math.abs(dx) / Math.max(0.5, ball.vx)), hT = 0.4 + Math.random() * 1.5;
       ball.vy = Math.max(0.04, (hT - BALL_R + 0.011 * tf * tf) / tf);
-      ball.lastKickId = (ball.lastKickId || 0) + 1;
-      ball.lastKick = "A";
       sfx("kick");
       impact(power > 0.75 ? "medium" : "small", user.x, 0.4, user.z, 0xffd23f);
       shootCharge = 0;
@@ -1094,7 +1151,7 @@
       sfx("tackle");
 
       // 1. Se un avversario ha la palla
-      if (ball.holder && ball.holder.team === "B") {
+      if (ball.holder && ball.holder.team === "B" && ball.holder.idx !== 0) { // il portiere con la palla in mano non si tocca
         const opp = ball.holder;
         const dist = hypot(user.x - opp.x, user.z - opp.z);
         if (dist < 5.5) {
@@ -1414,6 +1471,7 @@
         M.swT = 0.6; const cur = teamA[activeAIdx], dCur = hypot(cur.x - ball.x, cur.z - ball.z); let bi = activeAIdx, bd = dCur;
         teamA.forEach((p) => { if (p.idx === 0) return; const d = hypot(p.x - ball.x, p.z - ball.z); if (d < bd) { bd = d; bi = p.idx; } });
         if (bi !== activeAIdx && bd + 4 < dCur) activeAIdx = bi;
+        if (activeAIdx === 0) switchActivePlayer(); // palla persa o lanciata dal portiere: si torna a un giocatore di movimento
       }
 
       // --- MOVIMENTO GIOCATORE ATTIVO SQUADRA A ---
@@ -1429,16 +1487,28 @@
         userA.vz *= 0.82;
       }
 
+      if (ball.kickT > 0) ball.kickT -= dt;
+      if (ball.shotT > 0) ball.shotT -= dt;
+      if (ball.holder) poss[ball.holder.team] += dt;
+      // Portiere con la palla: la CPU rinvia dopo un secondo, il tuo dopo quattro se non lo fai tu
+      if (ball.holder && ball.holder.idx === 0) {
+        M.gkT = (M.gkT || 0) + dt;
+        const g = ball.holder; // avversari fuori dai piedi del portiere finché ha la palla
+        side(other(g.team)).forEach((o) => { const d = hypot(o.x - g.x, o.z - g.z) || 1; if (o.idx !== 0 && d < 10) { o.x += (g.team === "A" ? 1 : -1) * 0.3; o.z += ((o.z - g.z) / d) * 0.1; } });
+        if (M.gkT > (ball.holder.team === "B" ? 1 : 4)) { M.gkT = 0; aiPass(ball.holder); }
+      } else M.gkT = 0;
+
       // AI Compagni Squadra A (senza palla)
-      let pressA = null, minADist = 999;
+      let pressA = null, coverA = null, minADist = 999;
       teamA.forEach((q, qi) => { if (qi === 0 || qi === activeAIdx) return; const d = hypot(q.x - ball.x, q.z - ball.z); if (d < minADist) { minADist = d; pressA = q; } });
+      minADist = 999; teamA.forEach((q, qi) => { if (qi === 0 || qi === activeAIdx || q === pressA) return; const d = hypot(q.x - ball.x, q.z - ball.z) + (q.x > ball.x ? 12 : 0); if (d < minADist) { minADist = d; coverA = q; } }); // copertura: un secondo uomo tra palla e porta
       teamA.forEach((p, idx) => {
         const isUser = idx === activeAIdx;
         if (!isUser) {
           if (idx === 0) {
             // Portiere A: protegge l'area piccola
             let targetZ = clamp(ball.z * 0.4, -GW / 2, GW / 2), gain = 0.1;
-            if (!ball.holder && ball.vx < -1.2) { if (p.errFor !== ball.lastKickId) { p.errFor = ball.lastKickId; p.err = (Math.random() - 0.5) * GW * 0.8; } targetZ = clamp(ball.z + ball.vz * ((ball.x + HX) / ball.vx) + p.err, -GW / 2 - 0.5, GW / 2 + 0.5); gain = 0.3; } // 2026-11-07: si tuffa sui tiri
+            if (!ball.holder && ball.vx < -1.2) { if (p.errFor !== ball.lastKickId) { p.errFor = ball.lastKickId; p.err = (Math.random() - 0.5) * GW * 0.62; } targetZ = clamp(ball.z + ball.vz * ((ball.x + HX) / -ball.vx) + p.err, -GW / 2 - 0.5, GW / 2 + 0.5); gain = 0.3; } // 2026-11-07: si tuffa sui tiri
             p.x = -HX + 2.5;
             p.z += clamp((targetZ - p.z) * gain, -0.4, 0.4);
             p.rot = 0;
@@ -1447,6 +1517,7 @@
             const aHas = ball.holder && ball.holder.team === "A", fw = p.baseX > 0 ? 1 : p.baseX > -HX * 0.45 ? 0.55 : 0.2;
             let targetX = p.baseX + ball.x * 0.5 + (aHas ? fw * 16 : -fw * 4), targetZ = p.baseZ + ball.z * 0.38 + (aHas ? Math.sin(simT / 0.9 + idx * 1.7) * 5 * fw : 0), mx = p.spd * 0.85;
             if (!aHas && p === pressA) { targetX = ball.x; targetZ = ball.z; mx = p.spd * 1.05; }
+            else if (ball.holder && ball.holder.team === "B" && p === coverA) { const gx = -HX - ball.x, gl = hypot(gx, ball.z) || 1, k = Math.min(6, gl * 0.5); targetX = ball.x + gx / gl * k; targetZ = ball.z - ball.z / gl * k; mx = p.spd * 1.05; }
             targetX = clamp(targetX, -HX + 4, HX - 4); targetZ = clamp(targetZ, -HZ + 2, HZ - 2);
             const ddx = targetX - p.x, ddz = targetZ - p.z, dd = hypot(ddx, ddz);
             if (dd > 1.2) { const sp = Math.min(mx, dd * 0.08 + 0.02); p.vx = ddx / dd * sp; p.vz = ddz / dd * sp; p.rot = Math.atan2(ddz, ddx); } else { p.vx *= 0.8; p.vz *= 0.8; }
@@ -1461,7 +1532,7 @@
         if (idx === 0) {
           // Portiere B: protegge la porta destra
           let targetZ = clamp(ball.z * 0.4, -GW / 2, GW / 2), gain = 0.1;
-          if (!ball.holder && ball.vx > 1.2) { if (p.errFor !== ball.lastKickId) { p.errFor = ball.lastKickId; p.err = (Math.random() - 0.5) * GW * 0.8; } targetZ = clamp(ball.z + ball.vz * ((HX - ball.x) / ball.vx) + p.err, -GW / 2 - 0.5, GW / 2 + 0.5); gain = 0.3; } // 2026-11-07: si tuffa sui tiri
+          if (!ball.holder && ball.vx > 1.2) { if (p.errFor !== ball.lastKickId) { p.errFor = ball.lastKickId; p.err = (Math.random() - 0.5) * GW * 0.62; } targetZ = clamp(ball.z + ball.vz * ((HX - ball.x) / ball.vx) + p.err, -GW / 2 - 0.5, GW / 2 + 0.5); gain = 0.3; } // 2026-11-07: si tuffa sui tiri
           p.x = HX - 2.5;
           p.z += clamp((targetZ - p.z) * gain, -0.4, 0.4);
           p.rot = Math.PI;
@@ -1487,13 +1558,17 @@
           p.vz = (dz / distG) * p.spd * 0.95;
           p.rot = Math.atan2(dz, dx);
 
+          // Marcato stretto o defilato sul fondo: la gioca a un compagno
+          const tight = teamA.some((q) => q.idx !== 0 && hypot(q.x - p.x, q.z - p.z) < 3), wideB = p.x < -HX + 9 && Math.abs(p.z) > 9;
+          if (!(ball.noStealT > 0.9) && Math.random() < (wideB ? 0.06 : tight ? 0.02 : 0.003) && aiPass(p)) { /* palla partita */ }
           // Tiro AI se vicino alla porta avversaria
-          if (p.x < -HX + 24 && Math.random() < 0.025) {
-            ball.holder = null;
-            ball.vx = -1.9 - Math.random() * 0.5;
-            { const tf = Math.max(3, (p.x + HX) / -ball.vx), tz = (Math.random() < 0.5 ? -1 : 1) * GW * (0.1 + Math.random() * 0.3); ball.vz = (tz - p.z) / tf; ball.vy = Math.max(0.04, (0.4 + Math.random() * 1.6 - BALL_R + 0.011 * tf * tf) / tf); } // 2026-11-07: tiro CPU in porta (prima spesso sopra la traversa)
-            ball.lastKickId = (ball.lastKickId || 0) + 1;
-            ball.lastKick = "B";
+          else if (p.x < -HX + 24 && !wideB && Math.random() < 0.025) {
+            kicked(p, "B");
+            shooter = p; shots.B++; ball.shotT = 0.9;
+            const tz = (Math.random() < 0.5 ? -1 : 1) * GW * (0.1 + Math.random() * 0.3), sx = -HX - p.x, sz = tz - p.z, sd = hypot(sx, sz) || 1, sp = 1.9 + Math.random() * 0.5;
+            ball.vx = sx / sd * sp; ball.vz = sz / sd * sp;
+            const tf = Math.max(3, sd / sp);
+            ball.vy = Math.max(0.04, (0.4 + Math.random() * 1.6 - BALL_R + 0.011 * tf * tf) / tf); // 2026-11-07: tiro CPU in porta (prima spesso sopra la traversa)
             sfx("kick");
             impact("small", p.x, 0.4, p.z, 0xfb7185);
           }
@@ -1501,14 +1576,14 @@
           // Inseguitore principale della palla: PRESSING AGGRESSIVO
           const dx = ball.x - p.x, dz = ball.z - p.z;
           const d = hypot(dx, dz) || 1;
-          const isPressingUser = ball.holder && ball.holder.team === "A";
+          const isPressingUser = ball.holder && ball.holder.team === "A" && ball.holder.idx !== 0;
           const chaseSpd = isPressingUser ? p.spd * 1.35 : p.spd * 1.1;
           p.vx = (dx / d) * chaseSpd;
           p.vz = (dz / d) * chaseSpd;
           p.rot = Math.atan2(dz, dx);
 
           // TENTATIVO DI TACKLE / SCIVOLATA CPU
-          if (isPressingUser && d < 2.5 && p.tackleCooldown <= 0) {
+          if (isPressingUser && d < 2.5 && p.tackleCooldown <= 0 && !(ball.noStealT > 0)) {
             p.tackleCooldown = 1.8;
             p.tackleTime = 0.42;
             p.vx += (dx / d) * 0.4;
@@ -1547,7 +1622,7 @@
 
       // --- CONTATTO FISICO E PRESSING CORPO A CORPO ---
       if (ball.noStealT > 0) ball.noStealT -= dt;
-      if (ball.holder && !(ball.noStealT > 0)) {
+      if (ball.holder && ball.holder.idx !== 0 && !(ball.noStealT > 0)) {
         const holder = ball.holder;
         const defenders = holder.team === "A" ? teamB : teamA;
         for (let i = 0; i < defenders.length; i++) {
@@ -1594,6 +1669,7 @@
         ball.vz = ball.holder.vz;
         ball.vy = 0;
       } else {
+        const ox = ball.x, oz = ball.z;
         ball.x += ball.vx;
         ball.z += ball.vz;
         ball.y += ball.vy;
@@ -1611,8 +1687,18 @@
         const allPlayers = teamA.concat(teamB);
         for (let i = 0; i < allPlayers.length; i++) {
           const pl = allPlayers[i];
-          const dist = hypot(pl.x - ball.x, pl.z - ball.z);
-          if (dist < 1.45 && ball.y < 1.5) {
+          if (pl === ball.kicker && ball.kickT > 0) continue;
+          const shot = ball.shotT > 0 && pl.idx !== 0;
+          if (pl.stunT > 0 || (shot && pl.team === ball.lastKick)) continue; // chi è a terra non intercetta, i compagni si scansano sul tiro
+          const len = ball.vx * ball.vx + ball.vz * ball.vz, k = len > 0.01 ? clamp(((pl.x - ox) * ball.vx + (pl.z - oz) * ball.vz) / len, 0, 1) : 1; // punto più vicino lungo il tratto percorso
+          const dist = hypot(pl.x - ox - ball.vx * k, pl.z - oz - ball.vz * k);
+          if (dist < (shot ? 0.8 : 1.45) && ball.y < (pl.idx === 0 ? GH : 1.5)) {
+            if (shot) { // tiro murato: rimpallo, palla di nessuno
+              impact("small", ball.x, ball.y, ball.z, 0xffffff);
+              kicked(pl, pl.team);
+              ball.vx *= -0.3; ball.vz = ball.vz * 0.4 + (Math.random() - 0.5) * 1.2; ball.vy = 0.16;
+              break;
+            }
             if (pl.idx === 0 && pl.team !== ball.lastKick && hypot(ball.vx, ball.vz) > 1) impact("medium", ball.x, ball.y, ball.z, 0xffffff, 0.8); // parata su tiro forte
             ball.holder = pl;
             ball.lastKick = pl.team;
@@ -1626,7 +1712,7 @@
       // Porta Destra (avversaria): Gol Squadra A
       if (ball.x > HX && Math.abs(ball.z) < GW / 2 && ball.y < GH) {
         scoreA++;
-        showBanner("GOL DI RONDINE FC!", `${teamA[activeAIdx].data.name} insacca alle spalle del portiere!`, 3200);
+        showBanner(`GOL! ${teamAData.name.toUpperCase()}`, scorer("A"), 3200);
         sfx("goal");
         body.querySelector("#c11Score").textContent = `${scoreA} – ${scoreB}`;
         startGoal("A");
@@ -1634,25 +1720,28 @@
       // Porta Sinistra (propria): Gol Squadra B
       else if (ball.x < -HX && Math.abs(ball.z) < GW / 2 && ball.y < GH) {
         scoreB++;
-        showBanner(`GOL DI ${teamBData.name.toUpperCase()}!`, "Palla all'incrocio dei pali!", 3200);
+        showBanner(`GOL! ${teamBData.name.toUpperCase()}`, scorer("B"), 3200);
         sfx("goal");
         body.querySelector("#c11Score").textContent = `${scoreA} – ${scoreB}`;
         startGoal("B");
       }
       // Palla fuori dalle linee laterali
       else if (Math.abs(ball.z) > HZ) {
-        ball.z = Math.sign(ball.z) * (HZ - 1);
-        ball.vx = 0; ball.vz = 0;
-        showBanner("RIMESSA LATERALE", "", 1200);
+        const x = ball.x, z = Math.sign(ball.z) * HZ;
+        restart(nearest(other(ball.lastKick), x, z), x, z, "RIMESSA LATERALE");
       }
-      // Palla fuori sul fondo (non in porta)
+      // Palla sul fondo (non in porta): angolo se l'ha toccata chi difende, altrimenti rinvio del portiere
       else if (Math.abs(ball.x) > HX) {
-        ball.x = Math.sign(ball.x) * (HX - 5);
-        ball.z = 0;
-        ball.vx = 0; ball.vz = 0;
-        showBanner("RIMESSA DAL FONDO", "", 1200);
+        const s = Math.sign(ball.x), def = s > 0 ? "B" : "A", gk = side(def)[0];
+        if (ball.lastKick === def) restart(nearest(other(def), s * HX, ball.z), s * HX, (Math.sign(ball.z) || 1) * HZ, "CALCIO D'ANGOLO");
+        else restart(gk, s * (HX - 2.5), 0, "RIMESSA DAL FONDO");
       }
 
+    }
+
+    function scorer(team) {
+      if (ball.lastKick !== team || !shooter || shooter.team !== team) return ball.holder && ball.holder.team === team ? `${ball.holder.data.name} entra in porta con la palla!` : "Palla in rete!";
+      return `${shooter.data.name} batte il portiere!`;
     }
 
     // Il gol si vede: palla in rete ed esultanza, orologio fermo, poi calcio d'inizio a chi ha subito
@@ -1748,26 +1837,36 @@
       rec.goals += scoreA;
       const won = scoreA > scoreB;
       if (won) rec.wins++;
+      let cupMsg = "", again = ["↺ Gioca Ancora", "Rivincita immediata"];
+      if (opts.isCup) {
+        const k = cupRound(rec), draw = scoreA === scoreB;
+        if (won && k === CUP.length - 1) { rec.cups++; rec.cupRun = null; cupMsg = "🏆 La Coppa della Rondine è vostra!"; again = ["🏆 Nuova Coppa", CUP[0].label]; }
+        else if (won) { rec.cupRun = { round: k + 1 }; cupMsg = `${CUP[k].label}: superati!`; again = ["▸ Prossimo turno", CUP[k + 1].label]; }
+        else if (draw) { cupMsg = "Pareggio: il turno si rigioca."; again = ["↺ Rigioca il turno", CUP[k].label]; }
+        else { rec.cupRun = null; cupMsg = `Eliminati: ${CUP[k].label.toLowerCase()}.`; again = ["↺ Riprova la Coppa", CUP[0].label]; }
+      }
       saveRec(rec);
 
       const isWon = scoreA > scoreB;
+      const possA = Math.round(100 * poss.A / ((poss.A + poss.B) || 1));
       const resTitle = isWon ? "🏆 VITTORIA!" : scoreA === scoreB ? "PAREGGIO" : "SCONFITTA";
       closeMatch();
       const bEl = shell(resTitle, false);
 
       bEl.innerHTML = `
         <p class="c11Sum" style="text-align:center;font-size:16px"><b>${teamAData.name} ${scoreA} – ${scoreB} ${teamBData.name}</b></p>
+        ${cupMsg ? `<p class="c11Sum" style="text-align:center;color:#ffd23f"><b>${esc(cupMsg)}</b></p>` : ""}
         <p class="c11Sum" style="text-align:center">${isWon ? "Prestazione stellare! La tattica e il fraseggio a 11 hanno fatto la differenza sul campo." : "Partita combattuta fino all'ultimo secondo di recupero."}</p>
         <div style="background:#151f36;border:1px solid #334155;border-radius:12px;padding:12px;margin:12px 0">
-          <div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0"><span>Tiri in porta</span><b>${scoreA + 4} – ${scoreB + 3}</b></div>
-          <div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0"><span>Possesso palla</span><b>${isWon ? "58%" : "49%"} – ${isWon ? "42%" : "51%"}</b></div>
+          <div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0"><span>Tiri</span><b>${shots.A} – ${shots.B}</b></div>
+          <div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0"><span>Possesso palla</span><b>${possA}% – ${100 - possA}%</b></div>
           <div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0"><span>Modulo utilizzato</span><b>${esc(formA.name)}</b></div>
         </div>
-        <button type="button" class="c11BigBtn" id="c11Rematch"><span>↺ Gioca Ancora</span><small>Rivincita immediata</small></button>
+        <button type="button" class="c11BigBtn" id="c11Rematch"><span>${again[0]}</span><small>${again[1]}</small></button>
         <button type="button" class="c11BigBtn" style="border-color:#38bdf8;background:#1e293b" id="c11BackMenu"><span>◂ Torna al Menu 3D</span><small>Scegli squadra e stadio</small></button>
       `;
 
-      bEl.querySelector("#c11Rematch").onclick = () => startMatch(opts);
+      bEl.querySelector("#c11Rematch").onclick = () => (opts.isCup ? startCup() : startMatch(opts));
       bEl.querySelector("#c11BackMenu").onclick = () => open();
     }
 
@@ -1793,7 +1892,7 @@
       get active() { return activeAIdx; }, set active(v) { activeAIdx = v; },
       get score() { return [scoreA, scoreB]; },
       get time() { return matchTime; }, set time(v) { matchTime = v; },
-      get goalT() { return goalT; }, get simT() { return simT; }
+      shots, poss, get goalT() { return goalT; }, get simT() { return simT; }
     }));
 
     M.animId = requestAnimationFrame(loop);
@@ -1867,7 +1966,7 @@
       <button type="button" class="c11BigBtn" style="border-color:#ffd23f;background:linear-gradient(135deg,#78350f,#1e293b)" id="c11StartCup">
         <div>
           <b>🏆 Coppa della Rondine 3D</b>
-          <small>Torneo a 8 squadre a eliminazione diretta</small>
+          <small>Eliminazione diretta · ${CUP[cupRound(rec)].label}</small>
         </div>
         <span>TORNEO ▸</span>
       </button>
@@ -1934,17 +2033,7 @@
       });
     };
 
-    body.querySelector("#c11StartCup").onclick = () => {
-      startMatch({
-        teamA: rec.team || "rondine",
-        teamB: "faro",
-        formationA: rec.formation,
-        stadiumId: "notte",
-        duration: rec.duration,
-        cam: rec.cam,
-        isCup: true
-      });
-    };
+    body.querySelector("#c11StartCup").onclick = startCup;
   }
 
   window.__calcio11_3d = {

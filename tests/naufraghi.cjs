@@ -199,7 +199,7 @@ async function sogni(w) {
   const { browser, page, errors } = await L.setup({ w, extra });
   await page.evaluate(() => window.__sogni.open()); await page.waitForTimeout(300);
   const own = await page.evaluate(() => window.__sogni._load().own.filter((id) => /^nf_/.test(id)).sort().join());
-  if (own !== "nf_bora,nf_gaspare,nf_scoglio,nf_tobia") errors.push("carte dei Naufraghi: " + own);
+  if (own !== "nf_bora,nf_fiorenzo,nf_gaspare,nf_scoglio,nf_tobia") errors.push("carte dei Naufraghi: " + own);
   await page.evaluate(() => { window.__done = null; const t = ["nf_bora", "nf_scoglio", "nf_tobia", "nf_gaspare"]; window.__sogni._launch("marea", null, "Prova", t, false, (r) => { window.__done = r; }); }); await page.waitForTimeout(400);
   if (!(await page.evaluate(() => !!document.querySelector(".mrOv")))) errors.push("Marea non parte dalla Squadra dei Sogni");
   else { const mx = await page.evaluate(() => { const S = window.__marea.state; return [S.mx, S.par.te, S.par.at]; }); if (!(mx[0] >= 3)) errors.push("bonus Marea: " + JSON.stringify(mx)); }
