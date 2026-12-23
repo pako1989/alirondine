@@ -107,7 +107,7 @@ async function c2(w) {
   { const bad = await L.reachAll(page, "rz_luna"); if (bad.length) errors.push("rz_luna irraggiungibile: " + bad.join(", ")); }
   if (w === 320) {
     // senza timbro falso gli ispettori ti vedono e ti rimandano al razzo
-    await page.evaluate(() => { const TW = window.__tr.TW; TW.x = 10 * 16 + 8; TW.y = 8 * 16 + 12; }); await page.waitForTimeout(1800);
+    await page.evaluate(() => { const TW = window.__tr.TW; TW.x = 10 * 16 + 8; TW.y = 8 * 16 + 12; }); for (let i = 0; i < 40 && (await tile(page)).join() !== "3,16"; i++) await page.waitForTimeout(200); // gli ispettori contano i fotogrammi: in HD-2D senza scheda grafica ne passano pochi
     const back = await tile(page); if (back.join() !== "3,16") errors.push("l'ispettore non ti vede: " + back);
     await L.advance(page);
   }
