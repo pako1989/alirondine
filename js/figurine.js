@@ -27,6 +27,7 @@
   };
   Object.keys(figs).forEach((k) => { figs[k].hint = HINT[figs[k].temper]; });
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "figurine", key: "ali-di-rondine.figurine", title: "Cacciatori di Figurine", icon: "🃏", bg: "fg_titolo", chapters: 4,
     menuSub: "Figure viventi da catturare, allenare e schierare. Scegli come avvicinarle, costruisci la squadra e arriva alla Lega.",
     theme: { accent: "#a855f7", ink: "#1e1b4b", paper: "rgba(250,245,255,.96)", font: "'Trebuchet MS', Georgia, serif", chipBg: "#e9d5ff", chipBorder: "#6b21a8" },

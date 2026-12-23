@@ -14,6 +14,7 @@
   if (window.__dopo || !window.__sagaCore) return;
   const TS = 16;
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "dopo", key: "ali-di-rondine.dopo", title: "Dopo il Campione", icon: "🕰️", bg: "ep_valdorsa", chapters: 3,
     menuSub: "Ada, i ricordi del Capitano e le partite di tre epoche",
     theme: { accent: "#e8b86a", ink: "#f4ecdc", paper: "rgba(34,26,20,.86)", font: "Georgia, serif", chipBg: "#3a2a20ee", chipBorder: "#e8b86a" },

@@ -9,6 +9,7 @@
   if (window.__compagnia || !window.__sagaCore) return;
   const rn = (a, b, k) => { const s = Math.sin(a * 127.1 + b * 311.7 + (k || 0) * 74.7) * 43758.5453; return s - Math.floor(s); };
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "compagnia", key: "ali-di-rondine.compagnia", title: "La Compagnia del Pallone Spezzato", icon: "⚔️", bg: "cp_titolo", chapters: 4,
     menuSub: "Un regno diviso in Borghi, guerre decise con i ruoli del pallone e una Compagnia di mercenari senza paga. Reclutamento, battaglie a griglia, scelte che pesano.",
     theme: { accent: "#f59e0b", ink: "#fff7e6", paper: "rgba(40,22,12,.92)", font: "Georgia, 'Times New Roman', serif", chipBg: "#78350f", chipBorder: "#f59e0b" },

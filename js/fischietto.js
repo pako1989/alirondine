@@ -60,6 +60,7 @@
     }
   };
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "fischietto", key: "ali-di-rondine.fischietto", title: "Il Fischietto", icon: "🟨", bg: "fi_titolo", chapters: 4,
     menuSub: "1998. Arbitro di provincia e giudice del Giurì: raccogli prove, confronta le testimonianze, emetti verdetti. E poi fischia la finale.",
     theme: { accent: "#facc15", ink: "#1c1917", paper: "rgba(250,246,230,.96)", font: "Georgia, 'Times New Roman', serif", chipBg: "#fef08a", chipBorder: "#854d0e" },

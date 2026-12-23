@@ -631,15 +631,18 @@
       return null;
     }
     // il cono di vista disegnato a raggi (si ferma sui muri): giallo, rosso quando ti sta vedendo
+    // punto della mappa → schermo, in Classica o in HD-2D (up = altezza in pixel)
+    const scr = (x, y, cx, cy, up) => (HDON() ? window.__hd2dSaga.proj(x, y, up || 0) : [x - cx, y - cy - (up || 0)]);
     function guardDraw(g, zid, cx, cy) {
       const gs = guardsOf(zid); if (!gs.length) return;
       gs.forEach((n) => {
         const [gx, gy] = guardPos(n), fa = FACE_A[n.face || "down"] || 0, cone = n.guard.cone || 0.55, range = (n.guard.range || 4) * TS * alMul(), alert = n.__alert || 0, N = 14;
-        g.save(); g.beginPath(); g.moveTo(gx - cx, gy - cy - 6);
-        for (let i = 0; i <= N; i++) { const a = fa - cone + (cone * 2 * i) / N; let r = 6; while (r < range && !blocks(at(Math.floor((gx + Math.cos(a) * r) / TS), Math.floor((gy - 6 + Math.sin(a) * r) / TS)))) r += 4; g.lineTo(gx - cx + Math.cos(a) * r, gy - cy - 6 + Math.sin(a) * r); }
-        g.closePath(); const gr = g.createRadialGradient(gx - cx, gy - cy - 6, 4, gx - cx, gy - cy - 6, range);
+        const [ox, oy] = scr(gx, gy - 6, cx, cy), [ex, ey] = scr(gx, gy, cx, cy, 26);
+        g.save(); g.beginPath(); g.moveTo(ox, oy);
+        for (let i = 0; i <= N; i++) { const a = fa - cone + (cone * 2 * i) / N; let r = 6; while (r < range && !blocks(at(Math.floor((gx + Math.cos(a) * r) / TS), Math.floor((gy - 6 + Math.sin(a) * r) / TS)))) r += 4; g.lineTo(...scr(gx + Math.cos(a) * r, gy - 6 + Math.sin(a) * r, cx, cy)); }
+        g.closePath(); const gr = g.createRadialGradient(ox, oy, 4, ox, oy, range);
         const col = alert ? "255,70,50" : "255,230,120"; gr.addColorStop(0, `rgba(${col},${alert ? 0.42 : 0.26})`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.fill(); g.restore();
-        if (alert > 6) { g.font = "900 12px system-ui"; g.textAlign = "center"; g.lineWidth = 3; g.strokeStyle = "#111"; g.strokeText("!", gx - cx, gy - cy - 26); g.fillStyle = alert > 14 ? "#ff4a3a" : "#ffd23f"; g.fillText("!", gx - cx, gy - cy - 26); }
+        if (alert > 6) { g.font = "900 12px system-ui"; g.textAlign = "center"; g.lineWidth = 3; g.strokeStyle = "#111"; g.strokeText("!", ex, ey); g.fillStyle = alert > 14 ? "#ff4a3a" : "#ffd23f"; g.fillText("!", ex, ey); }
       });
     }
     // DIORAMA (cfg.diorama o spec.diorama): effetto «tilt-shift», come un plastico fotografato da vicino. Il bordo in alto e
@@ -678,7 +681,7 @@
     function tubeDraw(g, zid, cx, cy) {
       const zr = ZONES[zid], ts = zr && arr(zr.spec.tubes); if (!ts || !ts.length) return; const f = frNow();
       ts.forEach((t, k) => {
-        const p = tubePts(t).map(([x, y]) => [x - cx, y - cy - 10]), open = !t.when || safe(() => t.when(K), false);
+        const p = tubePts(t).map(([x, y]) => scr(x, y, cx, cy, 10)), open = !t.when || safe(() => t.when(K), false);
         const path = () => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); };
         g.save(); g.lineJoin = "round"; g.lineCap = "round";
         path(); g.strokeStyle = "rgba(10,20,40,.35)"; g.lineWidth = 11; g.stroke();

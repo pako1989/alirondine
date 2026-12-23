@@ -27,6 +27,7 @@
   const roles = {};
   [["n", "Porta Nord", "⬆️", "Sul sentiero del passo: da qui arrivano i cavalieri. Serve qualcuno che colpisca da lontano."], ["e", "Porta Est", "➡️", "Il ponte sul fiume: stretto, si regge a forza di braccia."], ["s", "Porta Sud", "⬇️", "Davanti alle case delle famiglie: chi la tiene deve saper curare."], ["o", "Porta Ovest", "⬅️", "Le risaie allagate: i predoni arrivano lenti, e una rete li ferma."]].forEach(([k, n, icon, d]) => { roles[k] = { n, icon, d, fit: FIT[k] }; });
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "sasso", key: "ali-di-rondine.sasso", title: "Sette per Sasso Nero", icon: "🏯", bg: "sn_titolo", chapters: 5, travel: true,
     menuSub: "Ogni raccolto i predoni di Corvo Rosso scendono dal passo. Tu, ronin col pallone da kemari, hai tre sacchi di riso per trovare sei compagni. Poi c'è l'ultima notte.",
     theme: { accent: "#ef4444", ink: "#1c1210", paper: "rgba(250,246,236,.97)", font: "Georgia, 'Times New Roman', serif", chipBg: "#fecaca", chipBorder: "#991b1b" },

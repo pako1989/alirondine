@@ -5,6 +5,7 @@
   "use strict";
   if (window.__officina || !window.__sagaCore) return;
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "officina", key: "ali-di-rondine.officina", title: "L'Officina dei Giganti di Ruggine", icon: "⚙️", bg: "of_titolo", chapters: 4,
     menuSub: "Colossi a vapore, una fonderia e un torneo di calcio corazzato. Dosa la pressione: poca ti blocca, troppa fa stallo.",
     theme: { accent: "#d97706", ink: "#1c1410", paper: "rgba(250,243,232,.96)", font: "'Trebuchet MS', Georgia, serif", chipBg: "#fed7aa", chipBorder: "#9a3412" },

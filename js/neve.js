@@ -123,6 +123,7 @@
   };
   window.__neveLV = LV;
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "neve", key: "ali-di-rondine.neve", title: "Il Guardiano di Neve", icon: "🧤", bg: "gn_titolo", chapters: 4,
     menuSub: "Valdigelo, sopra il Borgo, a dicembre. Sparisce la Coppa delle Vette del 1979 e le orme salgono in montagna. Olmo, il vecchio portiere, ti presta i suoi guanti: livelli a scorrimento sulla neve, dove si para invece di calciare.",
     theme: { accent: "#38bdf8", ink: "#f0f9ff", paper: "rgba(14,30,48,.94)", font: "'Trebuchet MS', system-ui, sans-serif", chipBg: "#0c4a6e", chipBorder: "#7dd3fc" },

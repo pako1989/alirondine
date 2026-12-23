@@ -90,6 +90,7 @@
   window.__zampanoLV = LV;
 
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "zampano", key: "ali-di-rondine.zampano", title: "Il Circo Zampanò", icon: "🎪", bg: "ci_titolo", chapters: 4,
     menuSub: "Pian dei Venti, sopra il Borgo Marino. Il tendone cremisi di Maestro Zampanò rischia lo sgombero contro il Gran Circo Imperiale del Barone Orloff: componi la Scaletta dei numeri e vola tra trampolini e trapezi.",
     theme: { accent: "#f59e0b", ink: "#fffbeb", paper: "rgba(38,14,22,.94)", font: "'Trebuchet MS', system-ui, sans-serif", chipBg: "#7f1d1d", chipBorder: "#fbbf24" },

@@ -31,7 +31,7 @@
       glc.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;display:none;pointer-events:none;z-index:0;image-rendering:auto";
       R = new THREE.WebGLRenderer({ canvas: glc, antialias: false, powerPreference: "high-performance", alpha: false });
       if (!R.getContext()) throw new Error("niente webgl");
-      R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.outputColorSpace = THREE.LinearSRGBColorSpace;
+      R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.outputColorSpace = THREE.LinearSRGBColorSpace;
       scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 1.6, 0.5, 120);
       hemi = new THREE.HemisphereLight(0xffffff, 0x333333, 1); scene.add(hemi);
       sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
@@ -146,6 +146,10 @@
     const c = mk(SPW, SPH), t = tex(c), m = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85 });
     const geo = new THREE.PlaneGeometry(SPW / TSZ, SPH / TSZ); geo.translate(0, SPH / TSZ / 2, 0);
     const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true; mesh.rotation.x = -0.42; scene.add(mesh);
+    if (key === "_me") { // Campione dietro una casa o un tetto: se ne vede la sagoma
+      const gm = new THREE.MeshBasicMaterial({ map: t, color: 0x9fd8ff, alphaTest: 0.5, transparent: true, opacity: 0.55, depthFunc: THREE.GreaterDepth, depthWrite: false, side: THREE.DoubleSide });
+      mesh.add(new THREE.Mesh(geo, gm));
+    }
     s = { c, g: c.getContext("2d"), t, m, mesh, used: 0 }; sprites.set(key, s); return s;
   }
 
@@ -178,7 +182,8 @@
     // camera: segue il Campione, ferma ai bordi come nel 2D
     const hx = o.hx / TSZ, hz = o.hy / TSZ, viewW = 19;
     const tx = o.w <= viewW ? o.w / 2 : Math.max(viewW / 2, Math.min(o.w - viewW / 2, hx)), tz = o.h <= 17 ? (10.4 + o.h - 6.4) / 2 : Math.max(10.4, Math.min(o.h - 6.4, hz)); // campo visivo: ~10.7 caselle sopra il Campione, ~6.6 sotto
-    if (!V.init || o.id !== V.id) { V.tx = tx; V.tz = tz; V.init = true; V.id = o.id; } V.tx += (tx - V.tx) * 0.2; V.tz += (tz - V.tz) * 0.2;
+    if (!V.init || o.id !== V.id) { V.tx = tx; V.tz = tz; V.init = true; V.id = o.id; } const ck = 1 - Math.exp(-13 * Math.min(0.1, Math.max(0, (t0 - lastFrame) / 1000))); V.tx += (tx - V.tx) * ck; V.tz += (tz - V.tz) * ck; // stessa corsa a 30, 60 o 120 fps
+   
     const dist = 23, ang = 0.86; cam.position.set(V.tx, Math.sin(ang) * dist, V.tz + Math.cos(ang) * dist); cam.lookAt(V.tx, 0, V.tz); cam.updateMatrixWorld();
     // ridipinge le tessere visibili (animate: acqua, erba, neon) una volta ogni due fotogrammi
     if (world.full || frameN % 2 === 0) {
@@ -220,5 +225,5 @@
     v.set(x / TSZ, (up || 0) / TSZ, y / TSZ).project(cam); return [(v.x + 1) * 160, (1 - v.y) * 100];
   }
   function ready() { return init(); } // l'opzione (SET.hd2d) la controlla game.js
-  const HDS = (window.__hd2dSaga = { frame, proj, ready, setOn, on: false, get failed() { return failed; }, ms: 0, _dbg: { get world() { return world; } } });
+  const HDS = (window.__hd2dSaga = { frame, proj, ready, setOn, on: false, get failed() { return failed; }, ms: 0, _dbg: { get world() { return world; }, get shown() { let k = 0; sprites.forEach((x) => { if (x.mesh.visible) k++; }); return k; } } });
 })();

@@ -12,6 +12,7 @@
   if (window.__banda || !window.__sagaCore || !window.__hd) return;
   const HD = window.__hd, FX = HD.F;
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "banda", key: "ali-di-rondine.banda", title: "Banda di Piazza", icon: "🥁", bg: "bp_titolo", chapters: 5, travel: true,
     menuSub: "La banda dello stadio sta per essere sostituita da un altoparlante. Tu, col ginocchio fasciato, finisci alla grancassa. Un maestro crudele, una tromba muta, Venezia e una marcia senza finale.",
     theme: { accent: "#facc15", ink: "#1c1208", paper: "rgba(255,249,235,.97)", font: "'Trebuchet MS', Georgia, serif", chipBg: "#fde68a", chipBorder: "#b45309" },

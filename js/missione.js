@@ -9,6 +9,7 @@
   "use strict";
   if (window.__missione || !window.__sagaCore) return;
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "missione", key: "ali-di-rondine.missione", title: "Missione Senza Ritorno", icon: "🚀", bg: "ms_titolo", chapters: 4,
     menuSub: "Squadre che spariscono nella notte, una nave nuova e un elenco di nomi. Recluta, conquista la lealtà di ognuno, poi attraversa il Passo d'Omega: chi torna dipende da te.",
     theme: { accent: "#38bdf8", ink: "#e0f2fe", paper: "rgba(8,16,32,.93)", font: "'Trebuchet MS', system-ui, sans-serif", chipBg: "#0c4a6e", chipBorder: "#38bdf8" },

@@ -45,6 +45,7 @@
   };
 
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "quattordici",
     key: "ali-di-rondine.quattordici",
     title: "Il Torneo dei Quattordici",

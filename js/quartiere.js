@@ -23,6 +23,7 @@
     fuoco: { e: "🔥", n: "Fuoco", who: "sq_scintilla", pass: "I", col: "#ff8a3a", d: "I blocchi di ghiaccio si sciolgono al passaggio." },
   };
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "quartiere", key: "ali-di-rondine.quartiere", title: "Gli Straordinari di Quartiere", icon: "🦸", bg: "sq_titolo", chapters: 3,
     menuSub: "Cinque supereroi di serie B, un garage, un campetto da salvare dal Dottor Cemento. E tu, che copi i poteri degli altri",
     theme: { accent: "#ffd23f", ink: "#ffffff", paper: "rgba(30,20,50,.94)", font: "system-ui, sans-serif", chipBg: "#1e1432ee", chipBorder: "#ff5a8a" },

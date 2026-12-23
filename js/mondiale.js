@@ -18,6 +18,7 @@
     mg_lukas: { n: "Lukas Brandt", icon: "⚙️", role: "Difensore", rk: "difensore", d: "Ripara bici di notte e anticipa attaccanti di giorno. Ride poco, ma quando ride sposta le panchine.", s: { grinta: 2, visione: 1 } }
   };
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "mondiale", key: "ali-di-rondine.mondiale", title: "Ali di Rondine · Mondiale Giovanile", icon: "🌍", bg: "mg_titolo", chapters: 4,
     menuSub: "La nazionale under-16 al Mondiale: raduno in Italia, samba a Rio, neve al Nord, finale a Tokyo. Recluta la squadra e costruisci la Catena.",
     theme: { accent: "#fde047", ink: "#ecfdf5", paper: "rgba(6,21,14,.94)", font: "'Trebuchet MS', sans-serif", chipBg: "#0f3d24", chipBorder: "#fde047" },

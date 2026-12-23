@@ -54,6 +54,7 @@
   }
 
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "naufraghi", key: "ali-di-rondine.naufraghi", title: "Naufraghi del Pallone", icon: "🏝️", bg: "nf_titolo", chapters: 3,
     menuSub: "L'aereo dei Rondine cade su un'isola che non è sulle carte. Una voce alla radio, un faro acceso, un campo che sparisce con la marea",
     theme: { accent: "#2dd4bf", ink: "#0b3b45", paper: "rgba(236,253,245,.96)", font: "'Trebuchet MS', system-ui, sans-serif", chipBg: "#ecfdf5ee", chipBorder: "#0f766e" },

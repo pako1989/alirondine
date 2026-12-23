@@ -36,6 +36,7 @@
     monteroso: { n: "Real Monteroso", c: "#8a2a5a", o: 62, instr: "contropiede" }, borgofiera: { n: "Amatori Borgofiera", c: "#c88a2a", o: 56, instr: "lunga" }, sangallo: { n: "Virtus San Gallo", c: "#2a5a8a", o: 64, instr: "possesso" },
   };
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "colline", key: "ali-di-rondine.colline", title: "Master League delle Colline", icon: "📋", bg: "ml_titolo", chapters: 3,
     menuSub: "L'U.S. Colle Alto è ultima in classifica: tu sei il nuovo allenatore. Lavagna, mercato, allenamenti e campanili",
     theme: { accent: "#ffd23f", ink: "#f4f0e4", paper: "rgba(30,58,42,.94)", font: "system-ui, sans-serif", chipBg: "#1e3a2aee", chipBorder: "#c8a050" },

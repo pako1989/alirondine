@@ -52,6 +52,7 @@
   };
 
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "cenere",
     key: "ali-di-rondine.cenere",
     title: "Cenere e Gloria",

@@ -16,6 +16,7 @@
     cosimo: { id: "oc_cosimo", n: "Cosimo", icon: "🧤", col: "#0369a1", ai: "gemello" }, damiano: { id: "oc_damiano", n: "Damiano", icon: "👟", col: "#15803d", ai: "gemello" }
   };
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "oca", key: "ali-di-rondine.oca", title: "Il Gioco dell'Oca del Conte", icon: "🪿", bg: "oc_titolo", chapters: 4, travel: true,
     menuSub: "Il Conte Pastrocchi lascia la villa a chi vince la sua ultima partita: sessantatré caselle dipinte sul viale del parco, sei eredi improbabili e tu, giocatore neutrale.",
     theme: { accent: "#fbbf24", ink: "#1c1917", paper: "rgba(254,249,231,.97)", font: "Georgia, serif", chipBg: "#fde68a", chipBorder: "#92400e" },

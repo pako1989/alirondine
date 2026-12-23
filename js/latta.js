@@ -54,6 +54,7 @@
   };
   window.__lattaLV = LV;
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "latta", key: "ali-di-rondine.latta", title: "Il Pallone di Latta", icon: "🛡️", bg: "lt_titolo", chapters: 4,
     menuSub: "La sera del Palio indossi per scherzo un'armatura del Cinquecento. Si chiude. Dentro c'è un pallone di latta e una voce che cigola. Il castello si sveglia: livelli a scorrimento in pixel art.",
     theme: { accent: "#f59e0b", ink: "#fff7ed", paper: "rgba(40,20,36,.94)", font: "'Trebuchet MS', system-ui, sans-serif", chipBg: "#7c2d12", chipBorder: "#f59e0b" },

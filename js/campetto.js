@@ -19,6 +19,7 @@
     oro: { id: "oro", name: "Combinazione d'Oro", cost: 45, pow: 14, fx: "oro", who: "Dario Vento", d: "Due passaggi di prima, così veloci che il pallone sembra d'oro, e il tiro parte da solo." },
   };
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "campetto", key: "ali-di-rondine.campetto", title: "Dal Campetto al Mondiale", icon: "🏆", bg: "cm_titolo", chapters: 3,
     menuSub: "Un campetto di terra, un ex nazionale, un portiere imbattuto e un sogno grande come un Mondiale",
     theme: { accent: "#ffd23f", ink: "#f4f0e4", paper: "rgba(14,22,40,.92)", font: "system-ui, sans-serif", chipBg: "#0e1628ee", chipBorder: "#ffd23f" },

@@ -19,6 +19,7 @@
     rz_arena: { n: "Asteroide Arena", d: "Lo stadio della Coppa dei Corrieri", at: [15, 20], col: ["#ff8a5a", "#8a3a5a"], x: 262, y: 48, r: 9, ch: 3 },
   };
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "razzo", key: "ali-di-rondine.razzo", title: "Razzopacco · Consegne dal Futuro", icon: "🚀", bg: "rz_titolo", chapters: 3,
     menuSub: "Ti risvegli nel 3011 e fai il corriere spaziale: tubi pneumatici, pacchi a tempo, pianeti di minestra e la Coppa dei Corrieri",
     theme: { accent: "#ff8a3a", ink: "#ffffff", paper: "rgba(26,16,48,.94)", font: "system-ui, sans-serif", chipBg: "#1a1030ee", chipBorder: "#c8a040" },

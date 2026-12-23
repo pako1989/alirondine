@@ -8,6 +8,7 @@
   if (window.__tipografia || !window.__sagaCore) return;
 
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "tipografia",
     key: "ali-di-rondine.tipografia",
     title: "La Tipografia di Mezzanotte",

@@ -14,6 +14,7 @@
   if (window.__cronache || !window.__sagaCore) return;
   const TS = 16;
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "cronache", key: "ali-di-rondine.cronache", title: "Le Cronache del Pallone di Cristallo", icon: "💠", bg: "cc_titolo", chapters: 3,
     menuSub: "Un gruppo, quattro cristalli, partite a turni come battaglie",
     theme: { accent: "#9ad8ff", ink: "#f0f4ff", paper: "rgba(14,20,70,.9)", font: "'Courier New', monospace", chipBg: "#1a2a8aee", chipBorder: "#e8e8ff" },

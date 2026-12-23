@@ -37,6 +37,7 @@
   };
   window.__vuotaH = H;
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "vuota", key: "ali-di-rondine.vuota", title: "Operazione Scatola Vuota", icon: "📦", bg: "vs_titolo", chapters: 4,
     menuSub: "Un'isola, una base, una scatola di cartone e una finale truccata. Entra nel Bastione senza farti vedere.",
     theme: { accent: "#facc15", ink: "#f1f5f9", paper: "rgba(15,20,26,.9)", font: "'Trebuchet MS', 'Courier New', monospace", chipBg: "#1f2937", chipBorder: "#facc15" },

@@ -5,6 +5,7 @@
   "use strict";
   if (window.__rotta || !window.__sagaCore) return;
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "rotta", key: "ali-di-rondine.rotta", title: "Rotta 66", icon: "🚌", bg: "ro_titolo", chapters: 3,
     menuSub: "Un pullman scassato, una squadra di Terza Categoria e una finale lontana. Benzina, umore e cassa: decidi tu come arrivarci.",
     theme: { accent: "#f59e0b", ink: "#1c1917", paper: "rgba(253,246,227,.96)", font: "'Trebuchet MS', Georgia, serif", chipBg: "#fde68a", chipBorder: "#92400e" },

@@ -26,6 +26,7 @@
     cv_pellegrino: { n: "Il Pellegrino", icon: "🧳", role: "Segreto", d: "Cammina da sempre verso un posto che non ricorda. Non parla di sé; ascolta, e basta.", s: { cuore: 4, ingegno: 1 } }
   };
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "capitani", key: "ali-di-rondine.capitani", title: "Capitani di Ventura", icon: "🏰", bg: "cv_titolo", chapters: 4,
     menuSub: "1427. Una compagnia di ventura, una palla di cuoio e nessuna paga. Recluta i compagni, accampati, scegli i contratti.",
     theme: { accent: "#fbbf24", ink: "#201a12", paper: "rgba(250,240,214,.96)", font: "'Trebuchet MS', Georgia, serif", chipBg: "#fde68a", chipBorder: "#92400e" },

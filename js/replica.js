@@ -17,6 +17,7 @@
     }
   };
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "replica", key: "ali-di-rondine.replica", title: "Eroi in Replica", icon: "🦸", bg: "rp_titolo", chapters: 4,
     menuSub: "Il padre è il più grande eroe della Terra. Quando arrivano i tuoi poteri, arriva anche una verità. Ogni scelta lascia un Peso.",
     theme: { accent: "#38bdf8", ink: "#0b1530", paper: "rgba(232,244,255,.96)", font: "'Trebuchet MS', Georgia, serif", chipBg: "#bae6fd", chipBorder: "#0369a1" },

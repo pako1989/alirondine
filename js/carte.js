@@ -269,6 +269,7 @@
     "+": (g, sx, sy, tx, ty, fr, K) => FX.cobble(g, sx, sy, tx, ty, fr, K, ["#9a9aa0", "#8a8a92"])
   };
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "carte", key: "ali-di-rondine.carte", title: "Carte del Destino · Cronache del Molo", icon: "🎴", bg: "ct_titolo", chapters: 1,
     menuSub: "Un molo, un mazziere e un mazzo che cambia ogni volta: pesca 5 carte, vivi la storia che ne esce e prova a portare a casa il premio.",
     theme: { accent: "#f59e0b", ink: "#1c1208", paper: "rgba(255,247,226,.96)", font: "'Trebuchet MS', 'Segoe UI', system-ui", chipBg: "#fde68a", chipBorder: "#b45309" },

@@ -31,6 +31,7 @@
   };
   window.__digaH = H;
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "diga", key: "ali-di-rondine.diga", title: "La Diga di Valpiana", icon: "🌊", bg: "dg_titolo", chapters: 4,
     menuSub: "Un paese di montagna, una diga stanca e un lago che sale. Gioca la Coppa della Piena prima che arrivi l'acqua.",
     theme: { accent: "#38bdf8", ink: "#f1f5f9", paper: "rgba(12,26,42,.9)", font: "Georgia, 'Trebuchet MS', serif", chipBg: "#0f2740", chipBorder: "#38bdf8" },

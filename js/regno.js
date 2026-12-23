@@ -24,6 +24,7 @@
     l_palla: ["La Ballata della Palla", "Cantata nei porti: «Un cuoco cucì la corona nel cuoio, e disse: chi la vuole la faccia rotolare.» Gli ultimi versi mancano."],
     l_cronaca: ["La Cronaca del Regno Ultimo", "Scritta a mano dal primo re, che era un cuoco. Spiega come è cominciato tutto, e perché ha avuto il buon senso di non scriverlo sul trono."] };
   const E = window.__sagaCore.create({
+    hd2d: true, // grafica HD-2D opzionale (js/hd2d-saga.js)
     id: "regno", key: "ali-di-rondine.regno", title: "Cronache del Regno Ultimo", icon: "👑", bg: "re_titolo", chapters: 3,
     menuSub: "Tre Casate, un re vecchissimo e una partita rituale per la Corona: tu sei il Campione senza Stendardo",
     theme: { accent: "#e8b84a", ink: "#f6ecd6", paper: "rgba(44,18,30,.94)", font: "Georgia, 'Times New Roman', serif", chipBg: "#3a1426ee", chipBorder: "#c8a040" },
