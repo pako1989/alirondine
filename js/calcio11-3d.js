@@ -341,8 +341,9 @@
 .c11CamBtn:active{transform:scale(0.95);background:#0369a1}
 .c11CamBtn b{color:#ffd23f}
 .c11Hud{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;background:#0f172a;border:1px solid #334155;border-radius:12px;padding:8px 12px;margin:6px 0}
-.c11ScoreSide{font:800 13px system-ui;display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.c11ScoreSide.opp{justify-content:flex-end;color:#fda4af}
+.c11ScoreSide{font:800 13px/1.15 system-ui;display:flex;align-items:center;gap:6px;min-width:0}
+.c11ScoreSide b{min-width:0;overflow-wrap:anywhere}
+.c11ScoreSide.opp{justify-content:flex-end;text-align:right;color:#fda4af}
 .c11ScoreSide.me{color:#7dd3fc}
 .c11ScoreMid{text-align:center;padding:0 8px}
 .c11ScoreMid b{font:900 22px/1 system-ui;color:#ffd23f;letter-spacing:1px}
@@ -359,7 +360,7 @@
 .c11Btn.tack{border-color:#f87171;background:#7f1d1d;color:#fee2e2}
 .c11Btn.switch{border-color:#c084fc;background:#581c87;color:#f3e8ff}
 .c11Btn.sprint{border-color:#fb923c;background:#7c2d12;color:#ffedd5}
-.c11Banner{position:absolute;left:10px;right:10px;top:10px;background:rgba(15,23,42,0.95);border:2px solid #ffd23f;border-radius:10px;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none;z-index:12;transition:opacity .25s,transform .25s}
+.c11Banner{position:absolute;left:10px;right:86px;top:8px;background:rgba(15,23,42,0.95);border:2px solid #ffd23f;border-radius:10px;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none;z-index:12;transition:opacity .25s,transform .25s}
 .c11Banner[hidden]{display:none!important}
 .c11Banner b{font:900 14px system-ui;color:#ffd23f}
 .c11Banner span{font:700 11px system-ui;color:#e2e8f0}
@@ -369,7 +370,7 @@
 .c11Bar{padding:3px 0}
 .c11Stage{position:fixed;left:0;right:0;top:44px;bottom:0;max-height:none;aspect-ratio:auto;border:0;border-radius:0;z-index:1}
 .c11Hud{position:fixed;top:46px;left:50%;transform:translateX(-50%);width:min(70%,560px);z-index:3;margin:0;padding:3px 10px;background:rgba(15,23,42,.78)}
-.c11Banner{top:44px}
+.c11Banner{top:52px;right:10px}
 .c11Pad{position:fixed;left:0;right:0;bottom:6px;z-index:4;display:flex;justify-content:space-between;align-items:flex-end;padding:0 16px;margin:0;pointer-events:none}
 .c11Stick,.c11Btns{pointer-events:auto;opacity:.88}
 .c11Stick{margin:0}
@@ -1559,10 +1560,11 @@
           p.rot = Math.atan2(dz, dx);
 
           // Marcato stretto o defilato sul fondo: la gioca a un compagno
-          const tight = teamA.some((q) => q.idx !== 0 && hypot(q.x - p.x, q.z - p.z) < 3), wideB = p.x < -HX + 9 && Math.abs(p.z) > 9;
-          if (!(ball.noStealT > 0.9) && Math.random() < (wideB ? 0.06 : tight ? 0.02 : 0.003) && aiPass(p)) { /* palla partita */ }
+          const tight = teamA.some((q) => q.idx !== 0 && hypot(q.x - p.x, q.z - p.z) < 3), wideB = p.x < -HX + 9 && Math.abs(p.z) > 9; // davanti alla porta: si tira, non si passa
+          const close = p.x < -HX + 12 && !wideB;
+          if (!close && !(ball.noStealT > 0.9) && Math.random() < (wideB ? 0.06 : tight ? 0.02 : 0.003) && aiPass(p)) { /* palla partita */ }
           // Tiro AI se vicino alla porta avversaria
-          else if (p.x < -HX + 24 && !wideB && Math.random() < 0.025) {
+          else if (p.x < -HX + 24 && !wideB && Math.random() < (close ? 0.08 : 0.025)) {
             kicked(p, "B");
             shooter = p; shots.B++; ball.shotT = 0.9;
             const tz = (Math.random() < 0.5 ? -1 : 1) * GW * (0.1 + Math.random() * 0.3), sx = -HX - p.x, sz = tz - p.z, sd = hypot(sx, sz) || 1, sp = 1.9 + Math.random() * 0.5;
@@ -1664,6 +1666,7 @@
         const forwardZ = Math.sin(ball.holder.rot);
         ball.x = ball.holder.x + forwardX * 0.72;
         ball.z = ball.holder.z + forwardZ * 0.72;
+        if (Math.abs(ball.z) < GW / 2 + 0.5) ball.x = ball.holder.team === "A" ? Math.max(ball.x, -HX + 0.2) : Math.min(ball.x, HX - 0.2); // niente autogol camminando nella propria porta
         ball.y = BALL_R;
         ball.vx = ball.holder.vx;
         ball.vz = ball.holder.vz;
@@ -1693,6 +1696,7 @@
           const len = ball.vx * ball.vx + ball.vz * ball.vz, k = len > 0.01 ? clamp(((pl.x - ox) * ball.vx + (pl.z - oz) * ball.vz) / len, 0, 1) : 1; // punto più vicino lungo il tratto percorso
           const dist = hypot(pl.x - ox - ball.vx * k, pl.z - oz - ball.vz * k);
           if (dist < (shot ? 0.8 : 1.45) && ball.y < (pl.idx === 0 ? GH : 1.5)) {
+            ball.x = clamp(ox + ball.vx * k, -HX + 0.3, HX - 0.3); ball.z = oz + ball.vz * k; // la palla si ferma dov'è stata presa: oltre la linea una parata contava come gol
             if (shot) { // tiro murato: rimpallo, palla di nessuno
               impact("small", ball.x, ball.y, ball.z, 0xffffff);
               kicked(pl, pl.team);
@@ -1721,7 +1725,7 @@
       else if (ball.x < -HX && Math.abs(ball.z) < GW / 2 && ball.y < GH) {
         scoreB++;
         showBanner(`GOL! ${teamBData.name.toUpperCase()}`, scorer("B"), 3200);
-        sfx("goal");
+        sfx("whistle"); // niente coriandoli sul gol subito
         body.querySelector("#c11Score").textContent = `${scoreA} – ${scoreB}`;
         startGoal("B");
       }
@@ -1740,8 +1744,10 @@
     }
 
     function scorer(team) {
-      if (ball.lastKick !== team || !shooter || shooter.team !== team) return ball.holder && ball.holder.team === team ? `${ball.holder.data.name} entra in porta con la palla!` : "Palla in rete!";
-      return `${shooter.data.name} batte il portiere!`;
+      const h = ball.holder, k = ball.kicker;
+      if (h) return h.team === team ? `${h.data.name} entra in porta con la palla!` : `Autogol di ${h.data.name}!`;
+      if (shooter && shooter === k && k.team === team) return `${k.data.name} batte il portiere!`;
+      return !k ? "Palla in rete!" : k.team === team ? `${k.data.name} la mette dentro!` : `Deviazione sfortunata di ${k.data.name}!`;
     }
 
     // Il gol si vede: palla in rete ed esultanza, orologio fermo, poi calcio d'inizio a chi ha subito

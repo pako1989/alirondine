@@ -32,6 +32,10 @@ const L = require("./lib.cjs");
   });
   if (!(u.tiro[0] > 0.3 && u.tiro[1] > 0 && u.contrasto[0] > 0.3 && u.contrasto[2]) || [u.zero, u.fine].some((v) => v[0] || v[1] || v[2] !== 48)) no("tiro e contrasto", u);
 
+  // parata sulla linea: tiro forte addosso al portiere, da vicino = mai gol
+  const p = await page.evaluate(() => { const S = window.__calcio11_3d.state(); let gol = 0; for (let i = 0; i < 40; i++) { S.reset("A"); const g = S.teamA[0], s0 = S.score[1]; S.teamA.concat(S.teamB).forEach((q) => { if (q !== g) q.z = 30; }); g.z = 0; S.ball.holder = null; S.ball.lastKick = "B"; S.ball.kickT = 0; Object.assign(S.ball, { x: -48.2 - i * 0.05, y: 0.8, z: 0.3, vx: -2.4, vy: 0, vz: 0 }); for (let k = 0; k < 3; k++) S.step(1 / 60); if (S.score[1] > s0) { gol++; while (S.goalT > 0) S.step(1 / 60); } } return gol; });
+  if (p) no("parate contate come gol", p);
+
   // ridotti = solo scossa; spenti = niente, ma il gol resta visibile
   for (const lvl of [1, 0]) {
     await start(lvl);
